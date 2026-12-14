@@ -50,7 +50,7 @@ What each configuration gives you:
 | Frequency as a choice or a number, kept over restarts | – | 🧪 experimental | – |
 | Learning like the Broadlink app (`rf_learn`) | – | 🧪 experimental | – |
 | 433 MHz signal strength, channel scan | – | 🧪 experimental | – |
-| Temperature/humidity sensor of some models | not mapped | not mapped | not mapped |
+| Temperature/humidity sensor of some models | not mapped | [HTS2](docs/hts2.md), experimental opt-in | [HTS2](docs/hts2.md), experimental opt-in |
 
 ## Quick start
 

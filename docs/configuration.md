@@ -59,6 +59,12 @@ A feature that is optional is chosen by a substitution that names its file. The
 RM4 Pro does it for the radio: `feature_rf: rf` includes `features/rf.yaml`,
 `feature_rf: none` includes `features/none.yaml`, which is empty.
 
+## Optional HTS2 feature
+
+On the verified RM4 Pro V2.1.6, `feature_hts2: hts2` enables the
+[HTS2 cable driver](hts2.md). It defaults to `none`, is independent of the
+RF feature, and adds temperature and humidity sensors.
+
 ## Chip layer
 
 ### `esphome`

@@ -42,6 +42,16 @@ jobs:
           g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_sweep test/test_sweep.cpp
           /tmp/test_sweep
 
+  hts2-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run
+        working-directory: esphome-broadlink-rm4-remote-firmware/components/hts2
+        run: |
+          g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_hts2 test/test_protocol.cpp
+          /tmp/test_hts2
+
   # The ESPHome releases to build with are not listed here but worked out from
   # PyPI and from the min_version of the project, see esphome_matrix.py: the oldest
   # release a device supports, the newest patch of the last minor series and the
@@ -73,7 +83,9 @@ jobs:
               {"name":"ci-rm4-mini","config":".github/tests/ci-rm4-mini.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"]},
               {"name":"ci-rm4-mini-mac","config":".github/tests/ci-rm4-mini-mac.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"],"ends_only":true},
               {"name":"ci-rm4-pro-ir","config":".github/tests/ci-rm4-pro-ir.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"]},
-              {"name":"ci-rm4-pro","config":".github/tests/ci-rm4-pro.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"]}
+              {"name":"ci-rm4-pro","config":".github/tests/ci-rm4-pro.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"]},
+              {"name":"ci-rm4-pro-hts2","config":".github/tests/ci-rm4-pro-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
+              {"name":"ci-rm4-pro-ir-hts2","config":".github/tests/ci-rm4-pro-ir-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]}
             ]
 
   esphome:

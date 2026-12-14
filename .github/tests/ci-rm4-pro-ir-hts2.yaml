@@ -1,0 +1,23 @@
+# The infrared-only RM4 Pro (feature_rf: none), which also builds with ESPHome
+# 2026.9. Not meant for flashing.
+
+substitutions:
+  name: ci-broadlink-rm4-pro-ir-hts2
+  friendly_name: CI Broadlink RM4 Pro IR HTS2
+  feature_hts2: hts2
+  feature_rf: none
+
+packages:
+  broadlink_rm4_pro: !include ../../esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
+
+wifi:
+  ssid: ci-network
+  password: ci-password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - id: !extend ota_esphome
+    encryption:

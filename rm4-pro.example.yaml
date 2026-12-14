@@ -16,12 +16,15 @@ substitutions:
   # ir_receiver_idle: 25ms
   # The RM4 Pro without the radio: infrared only, and no ESPHome 2026.10 needed.
   # feature_rf: none
+  # Optional HTS2 cable (experimental, RM4_PRO V2.1.6). See docs/hts2.md.
+  # feature_hts2: hts2
+  # hts2_update_interval: 60s
   # Only if the router shows 00:e0:4c:b7:23:00 for the device: its real MAC
   # address from the label or the Broadlink app, twelve hex digits.
   # mac_address: "aabbccddeeff"
 
   # The branch or tag of this repository that provides the firmware parts. The
-  # radio component is loaded from it as well, so keep it in sync with `ref`.
+  # external components are loaded from it too, so keep it in sync with `ref`.
   firmware_ref: main
   # The frequency of the radio at the very first start. After that the last one
   # chosen in Home Assistant is kept, see docs/433mhz.md.

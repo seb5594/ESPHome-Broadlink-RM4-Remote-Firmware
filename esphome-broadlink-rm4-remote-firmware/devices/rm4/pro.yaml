@@ -54,6 +54,9 @@ substitutions:
   # device.
   feature_rf: rf
 
+  # Optional HTS2 temperature/humidity cable on this board (experimental).
+  feature_hts2: none
+
   # Pin map, see the note above. The features get their pins from these
   # substitutions.
   pin_ir_tx: PA4
@@ -61,6 +64,9 @@ substitutions:
   pin_status_led: PA7
   pin_button: PA19
   pin_rf_data: PA20
+  # Verified with an SHTC3 HTS2 cable on RM4_PRO V2.1.6.
+  pin_hts2_sda: PA3
+  pin_hts2_scl: PA17
 
 packages:
   rtl8720c: !include ../../common/rtl8720c.yaml
@@ -68,6 +74,7 @@ packages:
   controls: !include ../../features/controls.yaml
   ir: !include ../../features/ir.yaml
   rf: !include ../../features/${feature_rf}.yaml
+  hts2: !include ../../features/${feature_hts2}.yaml
 
 esphome:
   name: ${name}
