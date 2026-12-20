@@ -291,8 +291,27 @@ bl3361:
     options: [315MHz, 433.92MHz, 433.42MHz]
 ```
 
+How much of what the radio hears reaches Home Assistant is set by these
+options; the defaults keep noise and busy neighbours out:
+
+```yaml
+bl3361:
+  # Report a transmission only after it arrived twice within confirm_window.
+  # Remotes repeat their code, noise of the receiver never does. 1 reports
+  # every transmission at the first sight, as releases up to 1.5.0 did.
+  confirm: 2
+  confirm_window: 1s
+  # Never more than this many reported transmissions per second, 0 = no limit.
+  max_rate: 4
+  # The same code again within this time is a held key, not a new press.
+  repeat_timeout: 500ms
+  rssi:
+    name: RF Signal Strength
+    update_interval: 30s
+```
+
 The component has more options (`filter`, `idle`, `min_pulses`, `settle_time`,
-`sweep_margin`, `rssi`, `on_receive`, `on_learn`) and actions
+`sweep_margin`, `log_frames`, `on_receive`, `on_learn`) and actions
 (`bl3361.send_raw`, `bl3361.set_frequency`, `bl3361.scan`,
 `bl3361.find_frequency`, `bl3361.learn`, `bl3361.cancel`, `bl3361.start_receive`,
 `bl3361.stop`), all described in the [433 MHz guide](433mhz.md) and, for
@@ -354,7 +373,7 @@ sensor:
 
 # ... or change existing ones by their ID
 binary_sensor:
-  - id: !extend button
+  - id: !extend device_button
     on_press:
       - logger.log: "Button pressed"
 ```

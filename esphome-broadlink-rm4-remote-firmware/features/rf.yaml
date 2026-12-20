@@ -95,9 +95,11 @@ bl3361:
   rssi:
     name: RF Signal Strength
     entity_category: diagnostic
-  # One event per transmission of a remote. A key that is held repeats its code;
-  # the same code again within `repeat_timeout` (500ms unless set here) is a
-  # repeat and gives no event. `repeat_timeout: 0ms` reports every transmission.
+  # One event per transmission of a remote. A transmission only counts once it
+  # arrived twice within a second (`confirm: 2`), which keeps the noise of the
+  # receiver out, and at most `max_rate: 4` are reported per second. A key that
+  # is held repeats its code; the same code again within `repeat_timeout`
+  # (500ms unless set here) is a repeat and gives no event.
   on_receive:
     - homeassistant.event:
         event: esphome.${name}_rf_received
