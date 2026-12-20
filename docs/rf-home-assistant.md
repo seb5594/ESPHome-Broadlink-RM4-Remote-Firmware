@@ -13,6 +13,7 @@ transmitting see the [433 MHz guide](433mhz.md).
 - [First check](#first-check)
 - [Choosing the frequency, and your own](#choosing-the-frequency-and-your-own)
 - [Learning a remote](#learning-a-remote)
+  - [Hardware test: native learning](#hardware-test-native-learning)
 - [Using a learned code](#using-a-learned-code)
 - [A car key as a lock](#a-car-key-as-a-lock)
 - [Sending through Home Assistant's radio frequency platform](#sending-through-home-assistants-radio-frequency-platform)
@@ -186,6 +187,27 @@ Notes:
   at `level: DEBUG`.
 - If you know the frequency, skip the first step: set it, press the key and
   copy the code from the event `esphome.broadlink-rm4-pro_rf_received`.
+
+### Hardware test: native learning
+
+This test is still open in [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10).
+Use a known fixed-code 433 MHz light remote and its matching light. Start with
+an RM4 Pro build without HTS2 so the result covers the base radio setup.
+
+1. Check that the original remote operates the light. If the frequency is
+   known, tune to it and check for an `rf_received` event to establish that
+   basic reception works.
+2. Start `rf_learn` and follow the hold-then-press prompts. Note whether it
+   finds a frequency and then reports `learned`. If it fails, note the last
+   event phase and whether basic reception worked in step 1.
+3. Send the newly learned code with `rf_send_raw_at` at the reported frequency.
+   Verify that the light actually responds. A `learned` event or a successful
+   action call alone does not demonstrate that the code works.
+
+When reporting the result, include the board revision and radio module, exact
+firmware tag or commit, ESPHome version, light/remote model, reported frequency,
+last learning phase, and whether the light responded. An excerpt of the relevant
+log lines is enough, with network names and credentials removed.
 
 ## Using a learned code
 
