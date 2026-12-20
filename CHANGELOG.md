@@ -1,6 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.5.1 - 2026-12-20
+
+### Fixed
+
+- **The RM4 Pro no longer floods Home Assistant.** The receiver of the radio has
+  no squelch and makes random pulses out of an empty band. Every piece of that
+  long enough to pass the length check became a log line at `INFO`, an event and
+  a report of the `RF Receiver` entity, many times a second, which slowed Home
+  Assistant down until it froze. Now
+  - a transmission is only reported after it arrived twice within a second
+    (`confirm: 2`, `confirm_window: 1s`). Remotes repeat their code, noise never
+    does. `confirm: 1` brings back the old behaviour,
+  - at most four transmissions per second are reported (`max_rate: 4`, `0` turns
+    the limit off), and the log says once a minute if something was dropped,
+  - the `Received ... pulses` line is logged at `DEBUG`, so the default `INFO`
+    level keeps it out of Home Assistant,
+  - the signal strength is read every 30 s instead of every second. Every
+    reading holds the main loop for a UART round trip, and every value went into
+    the database of Home Assistant.
+
+  See [Troubleshooting](docs/troubleshooting.md) for what to check in Home
+  Assistant.
 
 ### Changed
 

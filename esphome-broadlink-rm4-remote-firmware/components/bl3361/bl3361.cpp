@@ -63,6 +63,10 @@ void BL3361Component::dump_config() {
                 this->plan_.channels,
                 this->mode_ == Mode::RX ? "receiving" : (this->mode_ == Mode::TX ? "transmitting" : "not started"),
                 this->settle_ms_);
+  ESP_LOGCONFIG(TAG,
+                "  Reported: after %u sightings within %" PRIu32 " ms, at most %" PRIu32 " per second%s",
+                (unsigned) this->confirm_count_, this->confirm_window_ms_, this->max_rate_,
+                this->max_rate_ == 0 ? " (no limit)" : "");
   LOG_PIN("  Data pin: ", this->data_pin_);
   if (this->has_frequency_entity_())
     ESP_LOGCONFIG(TAG, "  Frequency entities: select %s, number %s, last frequency kept %s",
@@ -97,6 +101,7 @@ void BL3361Component::loop() {
     return;
 
   this->process_edges_();
+  this->report_filtered_(now);
 
   if (this->task_ == Task::LEARN_CAPTURE && static_cast<int32_t>(now - this->capture_deadline_ms_) >= 0) {
     this->task_ = Task::NONE;
@@ -634,11 +639,35 @@ void BL3361Component::publish_frame_(const std::vector<int32_t> &frame) {
       }
       if (transmission.size() > MAX_LOGGED)
         text += ", ...";
-      ESP_LOGI(TAG, "Received %u pulses: [%s]", (unsigned) transmission.size(), text.c_str());
+      // DEBUG, not INFO: on a busy band this line comes often, and with the
+      // default log level it would end up in Home Assistant every time.
+      ESP_LOGD(TAG, "Received %u pulses: [%s]", (unsigned) transmission.size(), text.c_str());
     }
     this->receive_trigger_.trigger(transmission);
     this->receive_callbacks_.call(transmission);
   }
+}
+
+void BL3361Component::report_filtered_(uint32_t now) {
+  if (now - this->last_filter_report_ms_ < FILTER_REPORT_INTERVAL_MS)
+    return;
+  this->last_filter_report_ms_ = now;
+
+  const uint32_t rate_limited = this->receive_filter_.rate_limited();
+  const uint32_t unconfirmed = this->receive_filter_.unconfirmed();
+  const uint32_t new_rate_limited = rate_limited - this->reported_rate_limited_;
+  const uint32_t new_unconfirmed = unconfirmed - this->reported_unconfirmed_;
+  this->reported_rate_limited_ = rate_limited;
+  this->reported_unconfirmed_ = unconfirmed;
+
+  if (new_rate_limited != 0) {
+    ESP_LOGW(TAG,
+             "%" PRIu32 " transmissions in the last minute were over the limit of %" PRIu32
+             " per second and not reported. Something nearby sends a lot, or the receiver picks up noise.",
+             new_rate_limited, this->max_rate_);
+  }
+  if (new_unconfirmed != 0)
+    ESP_LOGD(TAG, "%" PRIu32 " pieces in the last minute were seen once only and taken as noise", new_unconfirmed);
 }
 
 }  // namespace esphome::bl3361

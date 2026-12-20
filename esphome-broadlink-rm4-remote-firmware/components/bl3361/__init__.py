@@ -27,6 +27,9 @@ CONF_IDLE = "idle"
 CONF_MIN_PULSES = "min_pulses"
 CONF_REPEAT_TIMEOUT = "repeat_timeout"
 CONF_LOG_FRAMES = "log_frames"
+CONF_CONFIRM = "confirm"
+CONF_CONFIRM_WINDOW = "confirm_window"
+CONF_MAX_RATE = "max_rate"
 CONF_RSSI = "rssi"
 CONF_ON_RECEIVE = "on_receive"
 CONF_REPEAT = "repeat"
@@ -123,6 +126,18 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(
                 CONF_REPEAT_TIMEOUT, default="500ms"
             ): cv.positive_time_period_milliseconds,
+            # A transmission is only reported once it arrived this often within
+            # `confirm_window`. The receiver has no squelch and makes random
+            # pulses out of an empty band; noise never repeats, remotes do.
+            # 1 reports everything at the first sight (the behaviour up to 1.5.0).
+            cv.Optional(CONF_CONFIRM, default=2): cv.int_range(min=1, max=10),
+            cv.Optional(
+                CONF_CONFIRM_WINDOW, default="1s"
+            ): cv.positive_time_period_milliseconds,
+            # Reported transmissions per second at most, so a noisy spot cannot
+            # flood Home Assistant with events. 0 switches the limit off.
+            cv.Optional(CONF_MAX_RATE, default=4): cv.int_range(min=0, max=100),
+            # Logs every reported transmission with its timings, at DEBUG level.
             cv.Optional(CONF_LOG_FRAMES, default=True): cv.boolean,
             cv.Optional(CONF_RSSI): sensor.sensor_schema(
                 accuracy_decimals=0,
@@ -130,8 +145,11 @@ CONFIG_SCHEMA = cv.All(
                 state_class=STATE_CLASS_MEASUREMENT,
             ).extend(
                 {
+                    # Every reading holds the main loop for a UART round trip and
+                    # every new value is written to the database of Home Assistant,
+                    # so it is not read every second. rf_scan shows it live.
                     cv.Optional(
-                        CONF_UPDATE_INTERVAL, default="1s"
+                        CONF_UPDATE_INTERVAL, default="30s"
                     ): cv.positive_time_period_milliseconds,
                 }
             ),
@@ -189,6 +207,8 @@ async def to_code(config):
         )
     )
     cg.add(var.set_repeat_timeout(config[CONF_REPEAT_TIMEOUT]))
+    cg.add(var.set_confirm(config[CONF_CONFIRM], config[CONF_CONFIRM_WINDOW]))
+    cg.add(var.set_max_rate(config[CONF_MAX_RATE]))
     cg.add(var.set_log_frames(config[CONF_LOG_FRAMES]))
     cg.add(var.set_settle_time(config[CONF_SETTLE_TIME]))
     cg.add(var.set_sweep_margin(config[CONF_SWEEP_MARGIN]))

@@ -72,6 +72,34 @@ appear, open an
 [issue](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues)
 with the log, and set `level: VERBOSE` in `logger` to see every frame.
 
+**Home Assistant gets slow or freezes, the log is full of the RM4 Pro**
+The receiver of the radio has no squelch: without a signal it turns the empty
+band into random pulses, and a weather station or a neighbour's sensor adds real
+ones. Up to release 1.5.0 every piece of that became a log line at `INFO`, an
+`esphome.<name>_rf_received` event and a report of the `RF Receiver` entity, and
+the signal strength was read and stored every second. Home Assistant writes all of
+it into its database, and with the receiver entity of Home Assistant 2026.12 it
+also lands in every integration that listens to receivers.
+
+Update to a release after 1.5.0: a transmission is only reported once it arrived
+twice (`confirm`), at most four per second (`max_rate`), the received codes are
+logged at `DEBUG` and the signal strength every 30 s. The log tells you once a
+minute if the limit had to drop anything. Then check these in Home Assistant:
+
+- **Settings → Devices & services → ESPHome → the device → Configure:** switch
+  off *Subscribe to logs from the device* unless you are debugging. With it on,
+  every log line of the device is copied into the log of Home Assistant.
+- Keep the events out of the database if you do not need their history:
+
+  ```yaml
+  recorder:
+    exclude:
+      event_types:
+        - esphome.broadlink-rm4-pro_rf_received
+  ```
+
+- If you do not use the radio at all, build with `feature_rf: none`.
+
 **`rf_learn` or `rf_find_frequency` finds no transmitter**
 Hold the key of the remote about 10 cm from the device for the whole sweep,
 which takes a few seconds per pass. Check the log (`level: DEBUG`): every pass

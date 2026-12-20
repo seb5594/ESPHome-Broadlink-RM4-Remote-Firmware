@@ -374,6 +374,79 @@ static void test_receive_filter_ignores_tiny_pieces() {
   CHECK(filter.push(join({noise, transmission(16, 0)}), 1000).size() == 1);
 }
 
+static void test_receive_filter_waits_for_a_confirmation() {
+  ReceiveFilter filter(512, 24, 500);
+  filter.set_confirm(2, 1000);
+  // Seen once: could be noise, nothing comes out yet.
+  CHECK(filter.push(transmission(16, 0), 1000).empty());
+  CHECK(filter.unconfirmed() == 1);
+  // The remote repeats it: now it counts, once.
+  auto out = filter.push(transmission(16, 0), 1100);
+  CHECK(out.size() == 1);
+  CHECK(out[0] == transmission(16, 0));
+  // Further repeats of the held key stay swallowed.
+  CHECK(filter.push(transmission(16, 0), 1200).empty());
+  // A whole press inside one frame confirms itself.
+  CHECK(filter.push(join({transmission(16, 1), transmission(16, 1), transmission(16, 1)}), 3000).size() == 1);
+}
+
+static void test_receive_filter_never_confirms_noise() {
+  ReceiveFilter filter(512, 24, 500);
+  filter.set_confirm(2, 1000);
+  // What the receiver makes of an empty band: random pulses with a pause now
+  // and then, for a minute of frames.
+  uint32_t seed = 12345;
+  auto random_us = [&seed](uint32_t low, uint32_t high) {
+    seed = seed * 1103515245u + 12345u;
+    return static_cast<int32_t>(low + (seed >> 8) % (high - low));
+  };
+  size_t published = 0;
+  for (int i = 0; i < 6000; i++) {
+    std::vector<int32_t> piece;
+    const int32_t pulses = random_us(24, 80);
+    for (int32_t p = 0; p < pulses; p++)
+      piece.push_back(p % 2 == 0 ? random_us(100, 2000) : -random_us(100, 3900));
+    piece.push_back(-random_us(4000, 14000));
+    published += filter.push(piece, 1000 + i * 10).size();
+  }
+  CHECK(published == 0);
+  CHECK(filter.unconfirmed() == 6000);
+  // The same piece twice, but too far apart, is no confirmation either.
+  ReceiveFilter slow(512, 24, 500);
+  slow.set_confirm(2, 1000);
+  CHECK(slow.push(transmission(16, 0), 1000).empty());
+  CHECK(slow.push(transmission(16, 0), 2500).empty());
+  // Noise in between does not push a waiting transmission out of its slot.
+  ReceiveFilter busy(512, 24, 500);
+  busy.set_confirm(2, 1000);
+  CHECK(busy.push(transmission(16, 0), 1000).empty());
+  CHECK(busy.push(transmission(20, 3), 1010).empty());
+  CHECK(busy.push(transmission(16, 0), 1020).size() == 1);
+}
+
+static void test_receive_filter_limits_the_rate() {
+  ReceiveFilter filter(512, 24, 0);
+  filter.set_max_rate(3);
+  // Ten different transmissions at once: the burst is three.
+  size_t published = 0;
+  for (int i = 0; i < 10; i++)
+    published += filter.push(transmission(16, i), 1000).size();
+  CHECK(published == 3);
+  CHECK(filter.rate_limited() == 7);
+  // One second later the bucket is full again.
+  published = 0;
+  for (int i = 0; i < 10; i++)
+    published += filter.push(transmission(16, i), 2000).size();
+  CHECK(published == 3);
+  // 0 switches the limit off.
+  ReceiveFilter open(512, 24, 0);
+  open.set_max_rate(0);
+  published = 0;
+  for (int i = 0; i < 10; i++)
+    published += open.push(transmission(16, i), 1000).size();
+  CHECK(published == 10);
+}
+
 static void test_split_burst() {
   // Three repetitions glued together, as the receiver delivers them.
   std::vector<int32_t> burst;
@@ -489,6 +562,9 @@ int main() {
   test_receive_filter_drops_what_is_not_a_transmission();
   test_receive_filter_swallows_repeats();
   test_receive_filter_ignores_tiny_pieces();
+  test_receive_filter_waits_for_a_confirmation();
+  test_receive_filter_never_confirms_noise();
+  test_receive_filter_limits_the_rate();
   test_collector_learns_from_a_burst();
   test_settle_gate();
   if (failures != 0) {

@@ -52,7 +52,9 @@ class FrequencyNumber;
 
 class BL3361Component : public Component {
  public:
-  BL3361Component() : framer_(100, 15000, 24, MAX_FRAME_PULSES), receive_filter_(MAX_FRAME_PULSES, 24, 500) {}
+  BL3361Component() : framer_(100, 15000, 24, MAX_FRAME_PULSES), receive_filter_(MAX_FRAME_PULSES, 24, 500) {
+    this->rebuild_receive_filter_();
+  }
 
   void setup() override;
   void loop() override;
@@ -64,15 +66,27 @@ class BL3361Component : public Component {
   void set_frequency_khz(uint32_t frequency_khz) { this->frequency_khz_ = frequency_khz; }
   void set_pulse_limits(uint32_t filter_us, uint32_t idle_us, size_t min_pulses) {
     this->framer_ = PulseFramer(filter_us, idle_us, min_pulses, MAX_FRAME_PULSES);
-    this->receive_filter_ = ReceiveFilter(MAX_FRAME_PULSES, min_pulses, this->repeat_timeout_ms_);
     this->idle_us_ = idle_us;
     this->min_pulses_ = min_pulses;
+    this->rebuild_receive_filter_();
   }
   /// The same transmission within this time counts as a repeat and gives no
   /// event of its own. 0 reports every transmission.
   void set_repeat_timeout(uint32_t repeat_timeout_ms) {
     this->repeat_timeout_ms_ = repeat_timeout_ms;
-    this->receive_filter_ = ReceiveFilter(MAX_FRAME_PULSES, this->min_pulses_, repeat_timeout_ms);
+    this->rebuild_receive_filter_();
+  }
+  /// A transmission is only reported once it arrived `count` times within
+  /// `window_ms`. Noise of the receiver never repeats, a remote always does.
+  void set_confirm(uint8_t count, uint32_t window_ms) {
+    this->confirm_count_ = count;
+    this->confirm_window_ms_ = window_ms;
+    this->rebuild_receive_filter_();
+  }
+  /// At most this many reported transmissions per second, 0 for no limit.
+  void set_max_rate(uint32_t per_second) {
+    this->max_rate_ = per_second;
+    this->rebuild_receive_filter_();
   }
   void set_log_frames(bool log_frames) { this->log_frames_ = log_frames; }
   /// Frames in the first moments after tuning are noise and are dropped.
@@ -170,6 +184,13 @@ class BL3361Component : public Component {
   bool enter_tx_(const FrequencyPlan &plan);
   void process_edges_();
   void publish_frame_(const std::vector<int32_t> &frame);
+  /// Logs, now and then, how much the receive filter kept away from Home Assistant.
+  void report_filtered_(uint32_t now);
+  void rebuild_receive_filter_() {
+    this->receive_filter_ = ReceiveFilter(MAX_FRAME_PULSES, this->min_pulses_, this->repeat_timeout_ms_);
+    this->receive_filter_.set_confirm(this->confirm_count_, this->confirm_window_ms_);
+    this->receive_filter_.set_max_rate(this->max_rate_);
+  }
   static void IRAM_ATTR HOT on_edge_(BL3361Component *self);
 
   // ----- Frequency -----
@@ -203,6 +224,14 @@ class BL3361Component : public Component {
   ReceiveFilter receive_filter_;
   size_t min_pulses_{24};
   uint32_t repeat_timeout_ms_{500};
+  uint8_t confirm_count_{2};
+  uint32_t confirm_window_ms_{1000};
+  uint32_t max_rate_{4};
+  /// How often the filter statistics are logged at most.
+  static constexpr uint32_t FILTER_REPORT_INTERVAL_MS = 60000;
+  uint32_t last_filter_report_ms_{0};
+  uint32_t reported_unconfirmed_{0};
+  uint32_t reported_rate_limited_{0};
   SettleGate settle_gate_;
   uint32_t settle_ms_{1500};
   uint32_t idle_us_{15000};
