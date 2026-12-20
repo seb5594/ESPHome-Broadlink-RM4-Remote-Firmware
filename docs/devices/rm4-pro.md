@@ -20,8 +20,8 @@ experimental part: it is optional, and infrared works without it.
 |---|---|
 | IR emitter and receiver | Built from the same layers as the RM4 Mini. All pins are confirmed in the stock firmware, see below. Not yet reported as tested on a device. |
 | Status LED, button | Same as above. Polarity follows the RM4 Mini. |
-| 433 MHz receive | **Experimental.** Written from the stock firmware, not confirmed on a device yet. |
-| 433 MHz transmit | **Experimental.** Same, software-timed. |
+| 433 MHz receive | **Experimental.** Raw reception reported on an RM4_PRO V2.1.6 with BL3361-1 and default PA20 polarity ([#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10)). |
+| 433 MHz transmit | **Experimental.** Fixed-code transmission reported on real devices; see the [Home Assistant RF guide](../rf-home-assistant.md). |
 | Temperature/humidity sensor (some models) | Not mapped. |
 
 ## Supported hardware
@@ -112,8 +112,8 @@ one, and `rf_learn` learns a remote the way the Broadlink app does.
 
 ## Help wanted
 
-The radio part is complete as far as the stock firmware shows, but only a
-device can confirm it. The most useful reports:
+The existing reports cover specific setups. Reports on other hardware
+revisions, native learning and cases that do not work are welcome:
 
 1. Does the log show `Listening on 433.920 MHz`? If not, what does the line before it say?
 2. Does a key fob or socket remote produce events?
