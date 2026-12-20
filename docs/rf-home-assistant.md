@@ -1,8 +1,9 @@
 # Using the radio in Home Assistant
 
 How to use the 433 MHz radio of the RM4 Pro from Home Assistant, step by step.
-The radio is **experimental**: the module answers and frames are received on a
-device, learning and sending are not confirmed yet. Infrared is unaffected. For
+The radio is **experimental**. [Hardware reports](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) demonstrate
+raw reception and fixed-code transmission. Native frequency sweep and learning
+are not independently verified. Infrared is unaffected. For
 the hardware side, tests without a 433 MHz device and the rules for
 transmitting see the [433 MHz guide](433mhz.md).
 
@@ -232,8 +233,12 @@ key is held, and 8 to 10 is a good start. `rf_send_raw_at` tunes to
 `frequency_mhz` for this code and goes back to the selected frequency, so it
 works whatever the radio listens on. `rf_send_raw` sends on the current frequency.
 
-Sending is not confirmed on a device yet; please try it with something harmless
-first and report what you see, see [the rules for transmitting](433mhz.md#rules-for-transmitting).
+In [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10), Icaro0389 reported reception and successful transmission
+to two RF lights with HTS2 RC1 active on an RM4_PRO V2.1.6 (BL3361-1, default
+PA20 polarity). [RAR reported successful transmission to shade and curtain motors](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10#issuecomment-7737260752)
+on `main` without HTS2. These are reports for specific fixed-code devices,
+not a compatibility guarantee. Start with a harmless device you own and see
+[the rules for transmitting](433mhz.md#rules-for-transmitting).
 
 ## A car key as a lock
 
@@ -434,8 +439,13 @@ tap on **Learn a remote** guides through both steps with notifications.
 | `remote.send_command` | `rf_send_raw_at` |
 | Radio frequency platform (transmitter; receiver from 1.5.0) | `RF Transmitter` and `RF Receiver` entities |
 
-Codes learned with the Broadlink app or integration are a compressed binary
-packet and cannot be imported; learn them again.
+There is no direct import of a Broadlink RF packet into `rf_send_raw_at`.
+Previously learned **fixed-code** captures do not necessarily need to be
+relearned: [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) reports successful conversion to raw pulse timings
+both via HAIR Plucker and by hand for stock-firmware captures of type `0xB1`.
+Supply the original transmit frequency separately; it is not in those packets.
+The manual report describes capture artifacts specific to its samples, not a
+universal trimming rule. Rolling codes and other packet formats are not covered.
 
 ## When something does not work
 
