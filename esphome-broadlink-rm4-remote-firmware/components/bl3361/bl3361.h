@@ -35,6 +35,7 @@
 #include "esphome/components/sensor/sensor.h"
 #endif
 
+#include "code_text.h"
 #include "edge_ring.h"
 #include "frame_match.h"
 #include "module_serial.h"
@@ -239,6 +240,8 @@ class BL3361Component : public Component {
   uint32_t last_attempt_ms_{0};
   bool attempted_{false};
   bool module_seen_{false};
+  /// The frequency the last "Listening on" line at INFO named.
+  uint32_t announced_khz_{0};
   uint32_t reported_overflows_{0};
 
   Task task_{Task::NONE};

@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "code_text.h"
 #include "edge_ring.h"
 #include "protocol.h"
 #include "pulse_framer.h"
@@ -291,9 +292,17 @@ static void test_khz_from_hz() {
   }
 }
 
+static void test_format_code() {
+  CHECK(format_code({}).empty());
+  CHECK(format_code({300}) == "300");
+  CHECK(format_code({300, -300, 600, -9000}) == "300,-300,600,-9000");
+  CHECK(format_code({INT32_MIN, INT32_MAX}) == "-2147483648,2147483647");
+}
+
 int main() {
   test_frames();
   test_khz_from_hz();
+  test_format_code();
   test_format_bytes();
   test_decoder();
   test_decoder_accepts_cut_replies();

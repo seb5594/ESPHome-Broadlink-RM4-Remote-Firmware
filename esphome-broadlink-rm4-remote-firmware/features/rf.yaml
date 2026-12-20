@@ -106,14 +106,8 @@ bl3361:
         data:
           frequency_mhz: !lambda 'return str_sprintf("%.3f", id(rf).frequency_khz() / 1e3f);'
           pulses: !lambda "return to_string(x.size());"
-          code: !lambda |-
-            std::string text;
-            for (size_t i = 0; i < x.size(); i++) {
-              if (i != 0)
-                text += ",";
-              text += to_string(x[i]);
-            }
-            return text;
+          # The pulses as "300,-300,600,-9000", the form rf_send_raw takes.
+          code: !lambda "return bl3361::format_code(x);"
   # Steps of a frequency search or a learning session, see docs/433mhz.md. The
   # phases are sweep, found, capture, learned, timeout, cancelled and failed.
   on_learn:
@@ -123,14 +117,7 @@ bl3361:
           phase: !lambda "return phase;"
           frequency_mhz: !lambda 'return str_sprintf("%.3f", frequency_mhz);'
           repeats: !lambda "return to_string(repeats);"
-          code: !lambda |-
-            std::string text;
-            for (size_t i = 0; i < code.size(); i++) {
-              if (i != 0)
-                text += ",";
-              text += to_string(code[i]);
-            }
-            return text;
+          code: !lambda "return bl3361::format_code(code);"
 
 # The radio as the native Home Assistant entities for sub-GHz transmitters and
 # receivers. Other integrations send through the transmitter, and every

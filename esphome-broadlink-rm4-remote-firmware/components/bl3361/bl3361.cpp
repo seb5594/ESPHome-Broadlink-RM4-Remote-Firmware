@@ -562,7 +562,15 @@ bool BL3361Component::enter_rx_() {
   this->settle_gate_.close_for(millis(), this->settle_ms_);
   this->data_pin_->attach_interrupt(&BL3361Component::on_edge_, this, gpio::INTERRUPT_ANY_EDGE);
   this->mode_ = Mode::RX;
-  ESP_LOGI(TAG, "Listening on %.3f MHz", this->plan_.frequency_khz() / 1e3f);
+  // Every transmission ends here again. Only a new frequency is worth an INFO
+  // line, or a shade that is moved every day would fill the log.
+  const uint32_t listening_khz = this->plan_.frequency_khz();
+  if (listening_khz != this->announced_khz_) {
+    ESP_LOGI(TAG, "Listening on %.3f MHz", listening_khz / 1e3f);
+    this->announced_khz_ = listening_khz;
+  } else {
+    ESP_LOGD(TAG, "Listening on %.3f MHz again", listening_khz / 1e3f);
+  }
   return true;
 }
 

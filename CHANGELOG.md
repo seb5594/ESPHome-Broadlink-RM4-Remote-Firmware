@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **`rf_set_frequency` and `rf_send_raw_at` tune to the frequency you asked
+  for.** Their MHz arrive as a float, and the conversion to kHz cut the digits
+  off instead of rounding them: 434.3 MHz became 434.299 MHz, and the module,
+  which steps by 100 kHz there, went to 434.2 MHz. 433.05, 433.87 and 315.03 MHz
+  ended up 10 kHz too low the same way. The `RF Transmitter` entity and
+  `bl3361.send_raw` round now as well.
+
+### Changed
+
+- **Less in the log after sending.** The radio announces `Listening on ...` at
+  `INFO` only when the frequency changed, the return to receiving after every
+  transmission is logged at `DEBUG`.
+- The `code` of the `rf_received` and `rf_learn` events is built by one function
+  of the component (`bl3361::format_code`) instead of two copies of the same
+  lambda in `rf.yaml`. The text is the same as before.
+
 ## 1.5.1 - 2026-12-20
 
 ### Fixed
