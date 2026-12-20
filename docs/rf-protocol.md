@@ -1,10 +1,8 @@
 # RF module protocol (BL3361)
 
-Part of [ESPHome-Broadlink-RM4](../README.md). **Everything on this page is
-experimental**: it was read out of a flash dump of a stock RM4 Pro and has not
-been confirmed against a live device yet. If you own an RM4 Pro, a logic
-analyzer or an RTL-SDR can settle most open points, see
-[What is not confirmed](#what-is-not-confirmed).
+Part of [ESPHome-Broadlink-RM4](../README.md). **Experimental.** The protocol notes come from a stock RM4 Pro flash dump.
+[Hardware reports](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) show the driver receiving and sending real signals,
+but do not validate the full protocol. See [What is not confirmed](#what-is-not-confirmed).
 
 - [How the radio is wired](#how-the-radio-is-wired)
 - [The UART protocol](#the-uart-protocol)
@@ -142,8 +140,9 @@ index or checksum would show up.
 
 Treat the following as open until somebody has tested it on a device:
 
-- The **idle level and polarity** of the data pin. If a transmitter is in
-  range but nothing is received, set `inverted: true` on the `data_pin`.
+- The **idle level** and whether other hardware revisions need a different
+  polarity. The reported V2.1.6 setup works with the default non-inverted
+  PA20 configuration.
 - Whether the module needs **longer settling times** than the 10 ms the
   component waits after a mode change.
 - The **scale of the signal strength**. It is a raw unsigned byte, assumed to
