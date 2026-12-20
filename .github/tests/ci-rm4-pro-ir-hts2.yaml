@@ -1,5 +1,5 @@
-# The infrared-only RM4 Pro (feature_rf: none), which also builds with ESPHome
-# 2026.9. Not meant for flashing.
+# RM4 Pro with HTS2 and without RF. HTS2 requires ESPHome 2026.11.3.
+# Not meant for flashing.
 
 substitutions:
   name: ci-broadlink-rm4-pro-ir-hts2

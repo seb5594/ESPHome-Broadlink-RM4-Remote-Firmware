@@ -13,7 +13,8 @@ features or the global `digitalRead` interrupt workaround.
 | HTS2 with Sensirion SHTC3, ID `0x0887` | Hardware-verified with v0.4.0, ID and both measurement CRCs valid |
 | SHTC1-compatible sensors | Protocol implemented; no physical test yet |
 | SHT30 / SHT3x-compatible sensors | Protocol implemented; no physical test yet |
-| RM4 Mini, RM4C and other PCB revisions | Pin mapping not verified; not enabled |
+| RM4 Mini and RM4C | Not enabled |
+| Other RM4 Pro PCB revisions | Pin mapping and hardware behavior unverified; do not enable |
 | This refactored driver (v1.0.0 candidate) | Host protocol tests; target compilation and regression tests pending until recorded below |
 
 An RM4 Pro stock flash dump contains `dna_i2csoft_master_init`, `sht30` and
@@ -53,9 +54,9 @@ Keep the rest of the configuration, including name, Wi-Fi, MAC override and
 API encryption, unchanged. The two standard ESPHome sensor entities are
 named **Temperature** (°C) and **Humidity** (%RH), with measurement state class
 and one decimal place in Home Assistant. OTA works as usual. The feature is
-opt-in; `feature_hts2: none` (the default) adds nothing. It can coexist with
-`feature_rf: none` or with the BL3361 radio. Do not copy these pin assignments
-to an unverified board.
+opt-in; `feature_hts2: none` (the default) adds nothing. The configuration accepts both `feature_rf: none` and the BL3361 radio.
+Simultaneous IR/RF use and HTS2 measurements on this candidate still need
+hardware verification. Do not copy these pin assignments to an unverified board.
 
 For developers using a local component rather than the package:
 
