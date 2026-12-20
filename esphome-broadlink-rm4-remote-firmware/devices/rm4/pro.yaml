@@ -53,6 +53,10 @@ substitutions:
   # `none` includes features/none.yaml, which is empty, for an infrared-only
   # device.
   feature_rf: rf
+  # Whether the device also answers the Broadlink integration of Home Assistant
+  # like a stock RM4: `broadlink` includes features/broadlink.yaml, `none`
+  # leaves it out.
+  feature_broadlink: none
 
   # Pin map, see the note above. The features get their pins from these
   # substitutions.
@@ -68,6 +72,7 @@ packages:
   controls: !include ../../features/controls.yaml
   ir: !include ../../features/ir.yaml
   rf: !include ../../features/${feature_rf}.yaml
+  broadlink: !include ../../features/${feature_broadlink}.yaml
 
 esphome:
   name: ${name}

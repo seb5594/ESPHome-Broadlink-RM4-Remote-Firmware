@@ -259,6 +259,11 @@ several signals. Codes you learned with the Broadlink integration can be moved
 over with HAIR's **Plucker**. The details, including how automations change,
 are in [Home Assistant and HAIR](docs/home-assistant.md).
 
+**Still using the Broadlink integration?** Set `feature_broadlink: broadlink`
+in your config and the device answers it like a stock RM4: learned codes,
+`remote.send_command`, scripts and automations keep working, next to ESPHome.
+See [Using the Broadlink integration](docs/broadlink-integration.md).
+
 ## 433 MHz radio (experimental)
 
 > **Experimental.** The radio driver was written from a flash dump of the
@@ -360,6 +365,7 @@ Use a commit hash or tag as `ref` to stay on a fixed state.
 
 - [ESPHome configuration](docs/configuration.md): layers, the receiver fix, customizing
 - [Home Assistant and HAIR](docs/home-assistant.md)
+- [Using the Broadlink integration](docs/broadlink-integration.md): answering it like a stock RM4
 - [433 MHz guide](docs/433mhz.md): setup, testing, detecting, rules
 - [RF module protocol](docs/rf-protocol.md): how the radio module works
 - Device pages: [RM4 Mini](docs/devices/rm4-mini.md), [RM4 Pro](docs/devices/rm4-pro.md)

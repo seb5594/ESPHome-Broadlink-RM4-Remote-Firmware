@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- **The Broadlink integration of Home Assistant works with the flashed device.**
+  With `feature_broadlink: broadlink` the firmware answers the Broadlink LAN
+  protocol like a stock RM4 Pro (with the radio) or RM4 mini: the device can be
+  added to the original integration, codes learned before keep working, and
+  `remote.learn_command` learns infrared and, on the RM4 Pro, 433 and 315 MHz
+  codes. The protocol is tested in the CI against `broadlink-async`, the
+  library of the integration; it has not been tried on a device yet. See
+  [Using the Broadlink integration](docs/broadlink-integration.md).
+- `bl3361.capture()` learns a code on a given frequency without searching
+  first, and `add_on_learn_callback()` lets other components follow learning.
+
 ### Fixed
 
 - **`rf_set_frequency` and `rf_send_raw_at` tune to the frequency you asked
@@ -13,6 +26,10 @@
 
 ### Changed
 
+- `firmware_url`, `firmware_ref` and `firmware_refresh` are set in
+  `common/base.yaml` now instead of `features/rf.yaml`, because the RM4 mini
+  loads a component from GitHub too when it answers the Broadlink integration.
+  Configs that set them keep working unchanged.
 - **Less in the log after sending.** The radio announces `Listening on ...` at
   `INFO` only when the frequency changed, the return to receiving after every
   transmission is logged at `DEBUG`.

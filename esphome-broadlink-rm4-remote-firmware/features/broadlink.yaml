@@ -1,0 +1,35 @@
+# Feature: answers the Broadlink integration of Home Assistant like a stock RM4.
+#
+# With it the device can be added to the original Broadlink integration too
+# (Settings -> Devices & services -> Add integration -> Broadlink, with the IP
+# address of the device). It is found as an RM4 Pro when the radio is part of
+# the build, as an RM4 mini otherwise, and offers what the integration offers
+# for those: `remote.learn_command` and `remote.send_command` for infrared and,
+# on the RM4 Pro, 433/315 MHz codes, and its own infrared and radio entities.
+# Codes learned with a stock Broadlink keep working, and so do the scripts and
+# automations written for it.
+#
+# The ESPHome integration keeps working as before; the two do not get in each
+# other's way. Turn it on in your config with
+#
+#   substitutions:
+#     feature_broadlink: broadlink
+#
+# The device answers on UDP port 80 of its own address. Nothing else is needed:
+# the component finds the infrared transmitter and receiver and, if the radio
+# is there, the radio by itself. See docs/broadlink-integration.md.
+
+external_components:
+  - source:
+      type: git
+      url: ${firmware_url}
+      ref: ${firmware_ref}
+      path: esphome-broadlink-rm4-remote-firmware/components
+    components: [broadlink_compat]
+    refresh: ${firmware_refresh}
+
+broadlink_compat:
+  # The name the integration suggests for the device.
+  name: ${friendly_name}
+  # Shown as the firmware of the device in the integration: 1.5.1 is 10501.
+  firmware_version: ${project_version}

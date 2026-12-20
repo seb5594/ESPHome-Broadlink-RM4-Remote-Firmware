@@ -1,0 +1,24 @@
+# The RM4 Mini that also answers the Broadlink integration of Home Assistant
+# (feature_broadlink), infrared only, so it answers as an RM4 mini. The component is
+# fetched from GitHub like a user's config would do it; CI passes the commit
+# under test as `firmware_ref`. Not meant for flashing.
+
+substitutions:
+  name: ci-broadlink-rm4-mini-lan
+  friendly_name: CI Broadlink RM4 Mini (Broadlink integration)
+  feature_broadlink: broadlink
+
+packages:
+  broadlink_rm4_mini: !include ../../esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml
+
+wifi:
+  ssid: ci-network
+  password: ci-password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - id: !extend ota_esphome
+    encryption:

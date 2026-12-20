@@ -14,6 +14,11 @@ substitutions:
   name: broadlink-rm4-mini
   friendly_name: Broadlink RM4 Mini
 
+  # Whether the device also answers the Broadlink integration of Home Assistant
+  # like a stock RM4: `broadlink` includes features/broadlink.yaml, `none`
+  # leaves it out.
+  feature_broadlink: none
+
   # Pin map, taken from the boot log of the stock firmware. The features get
   # their pins from these substitutions.
   pin_ir_tx: PA4
@@ -26,6 +31,7 @@ packages:
   base: !include ../../common/base.yaml
   controls: !include ../../features/controls.yaml
   ir: !include ../../features/ir.yaml
+  broadlink: !include ../../features/${feature_broadlink}.yaml
 
 esphome:
   name: ${name}
