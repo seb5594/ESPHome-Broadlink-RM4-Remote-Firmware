@@ -123,6 +123,12 @@ class BL3361Component : public Component {
   /// phase ("sweep", "found", "capture", "learned", "timeout" or "failed"),
   /// the frequency in MHz, how often the code was seen and the code itself.
   Trigger<std::string, float, uint32_t, std::vector<int32_t>> *get_learn_trigger() { return &this->learn_trigger_; }
+  /// Another listener for the progress of a search or learning session, next
+  /// to the on_learn trigger: the phase, the frequency in kHz and the code
+  /// (empty unless the phase is "learned").
+  template<typename F> void add_on_learn_callback(F &&callback) {
+    this->learn_callbacks_.add(std::forward<F>(callback));
+  }
 
   uint32_t frequency_khz() const { return this->plan_.frequency_khz(); }
 
@@ -152,6 +158,12 @@ class BL3361Component : public Component {
   /// Like the stock firmware's learning: find the frequency, then capture a
   /// signal that repeats. Returns at once, progress comes through the learn trigger.
   bool learn();
+  /// The second half of learn(): captures a signal that repeats, on
+  /// `frequency_khz` (0 keeps the current one) without searching first. A
+  /// capture that runs already starts over. The frequency is not stored as the
+  /// one to start with. Returns at once, the result comes through the learn
+  /// trigger.
+  bool capture(uint32_t frequency_khz, uint32_t timeout_ms = LEARN_CAPTURE_TIMEOUT_MS);
 
  protected:
   static constexpr size_t MAX_FRAME_PULSES = 512;
@@ -203,7 +215,7 @@ class BL3361Component : public Component {
   // ----- Search and learning -----
   void run_sweep_(uint32_t now);
   void finish_sweep_(uint32_t now);
-  void begin_capture_(uint32_t now);
+  void begin_capture_(uint32_t now, uint32_t timeout_ms);
   void handle_learn_frame_(const std::vector<int32_t> &frame);
   void fire_learn_(const char *phase, uint32_t frequency_khz, uint32_t repeats, const std::vector<int32_t> &code);
   /// What the sweep needs from the module, see sweep.h.
@@ -249,6 +261,7 @@ class BL3361Component : public Component {
   FrameCollector collector_;
   bool sweep_apply_{true};
   uint32_t capture_deadline_ms_{0};
+  uint32_t capture_timeout_ms_{LEARN_CAPTURE_TIMEOUT_MS};
   uint32_t last_sweep_log_passes_{0};
 
   FrequencySelect *frequency_select_{nullptr};
@@ -259,6 +272,7 @@ class BL3361Component : public Component {
   Trigger<std::vector<int32_t>> receive_trigger_;
   CallbackManager<void(const std::vector<int32_t> &)> receive_callbacks_;
   Trigger<std::string, float, uint32_t, std::vector<int32_t>> learn_trigger_;
+  CallbackManager<void(const char *, uint32_t, const std::vector<int32_t> &)> learn_callbacks_;
 #ifdef USE_SENSOR
   sensor::Sensor *rssi_sensor_{nullptr};
   uint32_t rssi_interval_ms_{1000};

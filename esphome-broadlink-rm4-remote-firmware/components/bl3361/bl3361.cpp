@@ -106,7 +106,7 @@ void BL3361Component::loop() {
   if (this->task_ == Task::LEARN_CAPTURE && static_cast<int32_t>(now - this->capture_deadline_ms_) >= 0) {
     this->task_ = Task::NONE;
     ESP_LOGW(TAG, "No signal that repeats within %u s. Press the key several times, closer to the module.",
-             (unsigned) (LEARN_CAPTURE_TIMEOUT_MS / 1000));
+             (unsigned) (this->capture_timeout_ms_ / 1000));
     this->fire_learn_("timeout", this->plan_.frequency_khz(), 0, {});
   }
 
@@ -351,7 +351,7 @@ void BL3361Component::finish_sweep_(uint32_t now) {
         this->frequency_changed_(true);
       }
       if (task == Task::LEARN_SWEEP) {
-        this->begin_capture_(now);
+        this->begin_capture_(now, LEARN_CAPTURE_TIMEOUT_MS);
         return;
       }
       break;
@@ -380,7 +380,27 @@ void BL3361Component::finish_sweep_(uint32_t now) {
     this->enter_rx_();
 }
 
-void BL3361Component::begin_capture_(uint32_t now) {
+bool BL3361Component::capture(uint32_t frequency_khz, uint32_t timeout_ms) {
+  if (this->task_ == Task::FIND || this->task_ == Task::LEARN_SWEEP) {
+    ESP_LOGW(TAG, "Busy with a frequency search, not capturing");
+    return false;
+  }
+  if (frequency_khz != 0 && frequency_khz != this->plan_.frequency_khz()) {
+    FrequencyPlan plan{};
+    if (!plan_frequency(frequency_khz, &plan)) {
+      ESP_LOGW(TAG, "%" PRIu32 " kHz is outside the supported bands, not capturing", frequency_khz);
+      return false;
+    }
+    this->plan_ = plan;
+    this->frequency_khz_ = frequency_khz;
+    this->frequency_changed_(false);
+  }
+  this->task_ = Task::NONE;
+  this->begin_capture_(millis(), timeout_ms);
+  return this->task_ == Task::LEARN_CAPTURE;
+}
+
+void BL3361Component::begin_capture_(uint32_t now, uint32_t timeout_ms) {
   this->wanted_rx_ = true;
   if (!this->enter_rx_()) {
     this->fire_learn_("failed", this->plan_.frequency_khz(), 0, {});
@@ -388,7 +408,8 @@ void BL3361Component::begin_capture_(uint32_t now) {
   }
   this->collector_.reset();
   this->task_ = Task::LEARN_CAPTURE;
-  this->capture_deadline_ms_ = now + LEARN_CAPTURE_TIMEOUT_MS;
+  this->capture_timeout_ms_ = timeout_ms;
+  this->capture_deadline_ms_ = now + timeout_ms;
   ESP_LOGI(TAG, "Now press the key briefly, a few times, on %.3f MHz", this->plan_.frequency_khz() / 1e3f);
   this->fire_learn_("capture", this->plan_.frequency_khz(), 0, {});
 }
@@ -406,6 +427,7 @@ void BL3361Component::handle_learn_frame_(const std::vector<int32_t> &frame) {
 void BL3361Component::fire_learn_(const char *phase, uint32_t frequency_khz, uint32_t repeats,
                                   const std::vector<int32_t> &code) {
   this->learn_trigger_.trigger(std::string(phase), frequency_khz / 1e3f, repeats, code);
+  this->learn_callbacks_.call(phase, frequency_khz, code);
 }
 
 bool BL3361Component::sweep_tune_(const FrequencyPlan &plan) {
