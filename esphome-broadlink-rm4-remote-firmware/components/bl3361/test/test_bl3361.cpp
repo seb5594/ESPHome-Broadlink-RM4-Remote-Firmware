@@ -270,8 +270,30 @@ static void test_format_bytes() {
   CHECK(format_bytes(bytes, 0).empty());
 }
 
+// The MHz of an API action are a float, rf.yaml multiplies them into hertz. A
+// float lands a few hertz below many frequencies, and cutting that down to kHz
+// tuned 434.3 MHz to the channel of 434.2 MHz.
+static void test_khz_from_hz() {
+  CHECK(khz_from_hz(0) == 0);
+  CHECK(khz_from_hz(433920000) == 433920);
+  CHECK(khz_from_hz(434299987) == 434300);
+  CHECK(khz_from_hz(434300499) == 434300);
+  CHECK(khz_from_hz(434300500) == 434301);
+  CHECK(khz_from_hz(UINT32_MAX) == 4294967);
+
+  const float requested_mhz[] = {315.0f, 315.03f, 433.05f, 433.87f, 433.92f, 434.3f, 436.1f};
+  const uint32_t expected_khz[] = {315000, 315030, 433050, 433870, 433920, 434300, 436100};
+  for (size_t i = 0; i < sizeof(expected_khz) / sizeof(expected_khz[0]); i++) {
+    const auto hz = static_cast<uint32_t>(requested_mhz[i] * 1e6);  // what the action lambda does
+    FrequencyPlan plan{};
+    CHECK(plan_frequency(khz_from_hz(hz), &plan));
+    CHECK(plan.frequency_khz() == expected_khz[i]);
+  }
+}
+
 int main() {
   test_frames();
+  test_khz_from_hz();
   test_format_bytes();
   test_decoder();
   test_decoder_accepts_cut_replies();
