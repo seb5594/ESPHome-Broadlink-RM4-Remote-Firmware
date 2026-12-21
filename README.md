@@ -42,6 +42,7 @@ What each configuration gives you:
 |---|---|---|---|
 | Infrared emitter (`infrared` entity) | ✅ | ✅ | ✅ |
 | Infrared receiver (`infrared` entity) | ✅ | ✅ | ✅ |
+| Native IR receiver | – | [Experimental opt-in](docs/native-ir.md) | [Experimental opt-in](docs/native-ir.md) |
 | Status LED, button | ✅ | ✅ | ✅ |
 | Over-the-air updates, fallback hotspot | ✅ | ✅ | ✅ |
 | 433 MHz receive (event with raw timings) | – | 🧪 experimental | – |
@@ -363,6 +364,7 @@ Use a commit hash or tag as `ref` to stay on a fixed state.
 - [Home Assistant and HAIR](docs/home-assistant.md)
 - [433 MHz guide](docs/433mhz.md): setup, testing, detecting, rules
 - [RF module protocol](docs/rf-protocol.md): how the radio module works
+- [Native IR receiver](docs/native-ir.md): experimental capture engine for RM4 Pro
 - Device pages: [RM4 Mini](docs/devices/rm4-mini.md), [RM4 Pro](docs/devices/rm4-pro.md)
 - [Adding a model](docs/adding-a-model.md): how the files fit together, for another Broadlink
 - [Releasing](docs/releasing.md): how a version is published
@@ -403,3 +405,10 @@ Thanks as well to
 ## License
 
 [MIT](LICENSE)
+
+## Native IR licensing
+
+The experimental Native IR receiver includes code derived from
+ESPHome. Its licensing and attribution are documented in the
+[component README](esphome-broadlink-rm4-remote-firmware/components/remote_receiver/README.md)
+and [ESPHome license](esphome-broadlink-rm4-remote-firmware/components/remote_receiver/LICENSE.esphome).

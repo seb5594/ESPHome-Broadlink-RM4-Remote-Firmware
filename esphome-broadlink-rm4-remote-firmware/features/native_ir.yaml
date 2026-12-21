@@ -1,0 +1,39 @@
+# Experimental Native IR receiver for the RTL8720C family.
+# Hardware validated on RM4 Pro V2.1.6.
+# Opt-in only. Standard ESPHome receiver remains the default.
+
+esphome:
+  min_version: 2026.11.3
+
+substitutions:
+  firmware_url: https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware
+  firmware_ref: main
+  firmware_refresh: 1d
+  feature_native_ir_diagnostics: none
+
+packages:
+  native_ir_diagnostics: !include ${feature_native_ir_diagnostics}.yaml
+
+external_components:
+  - source:
+      type: git
+      url: ${firmware_url}
+      ref: ${firmware_ref}
+      path: esphome-broadlink-rm4-remote-firmware/components
+    components: [remote_receiver]
+    refresh: ${firmware_refresh}
+
+remote_receiver:
+  - id: !extend ir_rx
+    native_ir: true
+
+remote_transmitter:
+  - id: !extend ir_tx
+    on_transmit:
+      then:
+        - lambda: |-
+            id(ir_rx).native_ir_pause(true);
+    on_complete:
+      then:
+        - lambda: |-
+            id(ir_rx).native_ir_pause(false);
