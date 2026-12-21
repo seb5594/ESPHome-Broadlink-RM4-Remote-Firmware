@@ -1,0 +1,161 @@
+# Local optional diagnostics. Disabled in HA by default; no per-edge publishing.
+sensor:
+  - platform: template
+    name: "Native IR RX Frames"
+    id: native_ir_metric_0
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(0);
+  - platform: template
+    name: "Native IR RX Dispatched"
+    id: native_ir_metric_1
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(1);
+  - platform: template
+    name: "Native IR RX Glitches"
+    id: native_ir_metric_2
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(2);
+  - platform: template
+    name: "Native IR RX Short Frames"
+    id: native_ir_metric_3
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(3);
+  - platform: template
+    name: "Native IR RX Buffer Overflows"
+    id: native_ir_metric_4
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(4);
+  - platform: template
+    name: "Native IR RX Payload Drops"
+    id: native_ir_metric_5
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(5);
+  - platform: template
+    name: "Native IR RX Overflow Recoveries"
+    id: native_ir_metric_6
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(6);
+  - platform: template
+    name: "Native IR RX Interrupted"
+    id: native_ir_metric_7
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(7);
+  - platform: template
+    name: "Native IR RX Max Frame Length"
+    id: native_ir_metric_8
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(8);
+  - platform: template
+    name: "Native IR TX Requests"
+    id: native_ir_metric_9
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(9);
+  - platform: template
+    name: "Native IR TX Completion Callbacks"
+    id: native_ir_metric_10
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(10);
+  - platform: template
+    name: "Native IR TX Unmatched Callbacks"
+    id: native_ir_metric_11
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(11);
+  - platform: template
+    name: "Native IR TX Pending Depth"
+    id: native_ir_metric_12
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(12);
+  - platform: template
+    name: "Native IR RX State"
+    id: native_ir_metric_13
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(13);
+  - platform: template
+    name: "Native IR RX Listening"
+    id: native_ir_metric_14
+    entity_category: diagnostic
+    disabled_by_default: true
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: return id(ir_rx).native_ir_metric(14);
+  - platform: uptime
+    name: "Native IR Uptime"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
+  - platform: wifi_signal
+    name: "Native IR WiFi RSSI"
+    entity_category: diagnostic
+    disabled_by_default: true
+    update_interval: 60s
+
+# Always-on on boot; only IR RX is gated, never RF or HTS2.
+switch:
+  - platform: template
+    name: "Native IR Receiver Listening"
+    id: native_ir_listen_switch
+    entity_category: config
+    disabled_by_default: true
+    restore_mode: ALWAYS_ON
+    optimistic: true
+    turn_on_action:
+      - lambda: id(ir_rx).native_ir_set_listening(true);
+    turn_off_action:
+      - lambda: id(ir_rx).native_ir_set_listening(false);
+
+# Sparse log summary even when diagnostic entities are disabled in HA.
+interval:
+  - interval: 5min
+    then:
+      - lambda: |-
+          ESP_LOGI("native_ir_diag", "rx=%.0f sent_to_listeners=%.0f glitches=%.0f short=%.0f overflow=%.0f payload_drop=%.0f recovered=%.0f interrupted=%.0f max=%.0f tx_req=%.0f tx_cb=%.0f tx_unmatched=%.0f tx_depth=%.0f state=%.0f listening=%.0f",
+            id(ir_rx).native_ir_metric(0), id(ir_rx).native_ir_metric(1),
+            id(ir_rx).native_ir_metric(2), id(ir_rx).native_ir_metric(3),
+            id(ir_rx).native_ir_metric(4), id(ir_rx).native_ir_metric(5),
+            id(ir_rx).native_ir_metric(6), id(ir_rx).native_ir_metric(7),
+            id(ir_rx).native_ir_metric(8), id(ir_rx).native_ir_metric(9),
+            id(ir_rx).native_ir_metric(10), id(ir_rx).native_ir_metric(11),
+            id(ir_rx).native_ir_metric(12), id(ir_rx).native_ir_metric(13),
+            id(ir_rx).native_ir_metric(14));

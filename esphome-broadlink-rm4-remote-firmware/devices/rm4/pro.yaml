@@ -57,6 +57,9 @@ substitutions:
   # Optional HTS2 temperature/humidity cable on this board (experimental).
   feature_hts2: none
 
+  # Optional experimental Native IR receiver.
+  feature_native_ir: none
+
   # Pin map, see the note above. The features get their pins from these
   # substitutions.
   pin_ir_tx: PA4
@@ -75,6 +78,7 @@ packages:
   ir: !include ../../features/ir.yaml
   rf: !include ../../features/${feature_rf}.yaml
   hts2: !include ../../features/${feature_hts2}.yaml
+  native_ir: !include ../../features/${feature_native_ir}.yaml
 
 esphome:
   name: ${name}
