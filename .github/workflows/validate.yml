@@ -15,7 +15,7 @@ permissions:
 env:
   # The commit under test. Configs that load files from GitHub (the RF
   # component, remote packages) must point at it, not at a moving branch.
-  FIRMWARE_URL: ${{ github.server_url }}/${{ github.repository }}
+  FIRMWARE_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name || github.repository }}
   FIRMWARE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
@@ -41,6 +41,16 @@ jobs:
           /tmp/test_bl3361
           g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_sweep test/test_sweep.cpp
           /tmp/test_sweep
+
+  hts2-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build and run
+        working-directory: esphome-broadlink-rm4-remote-firmware/components/hts2
+        run: |
+          g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_hts2 test/test_protocol.cpp
+          /tmp/test_hts2
 
   # The ESPHome releases to build with are not listed here but worked out from
   # PyPI and from the min_version of the project, see esphome_matrix.py: the oldest
@@ -73,7 +83,9 @@ jobs:
               {"name":"ci-rm4-mini","config":".github/tests/ci-rm4-mini.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"]},
               {"name":"ci-rm4-mini-mac","config":".github/tests/ci-rm4-mini-mac.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"],"ends_only":true},
               {"name":"ci-rm4-pro-ir","config":".github/tests/ci-rm4-pro-ir.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"]},
-              {"name":"ci-rm4-pro","config":".github/tests/ci-rm4-pro.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"]}
+              {"name":"ci-rm4-pro","config":".github/tests/ci-rm4-pro.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"]},
+              {"name":"ci-rm4-pro-hts2","config":".github/tests/ci-rm4-pro-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
+              {"name":"ci-rm4-pro-ir-hts2","config":".github/tests/ci-rm4-pro-ir-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]}
             ]
 
   esphome:
@@ -132,7 +144,7 @@ jobs:
   # the include paths and the component download the way they work outside of a
   # clone.
   remote-package:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -149,12 +161,28 @@ jobs:
             files: esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
             compile: false
             rf: none
+          # Opt-in HTS2 must also resolve and build from a clean remote package.
+          - device: rm4-pro-hts2
+            files: esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
+            compile: true
+            hts2: hts2
+            esphome: "2026.11.3"
+          - device: rm4-pro-ir-hts2
+            files: esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
+            compile: false
+            rf: none
+            hts2: hts2
+            esphome: "2026.11.3"
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install esphome
+      - run: pip install "$ESPHOME_REQUIREMENT"
+        env:
+          ESPHOME_REQUIREMENT: ${{ matrix.esphome && format('esphome=={0}', matrix.esphome) || 'esphome' }}
       - name: Create throwaway secrets
         run: |
           echo "api_encryption_key: \"$(openssl rand -base64 32)\"" > .github/tests/secrets.yaml
@@ -165,6 +193,7 @@ jobs:
               -e "s|__DEVICE__|${{ matrix.device }}|g" \
               -e "s|__FILES__|${{ matrix.files }}|g" \
               -e "s|# __RF_LINE__|${{ matrix.rf && format('feature_rf: {0}', matrix.rf) || '' }}|g" \
+              -e "s|# __HTS2_LINE__|${{ matrix.hts2 && format('feature_hts2: {0}', matrix.hts2) || '' }}|g" \
               .github/tests/ci-remote.yaml > .github/tests/ci-remote-rendered.yaml
       - name: Validate config
         run: bash .github/tests/run_logged.sh esphome config .github/tests/ci-remote-rendered.yaml
