@@ -9,7 +9,16 @@ Original ESPHome licensing information is preserved in
 LICENSE.esphome. The upstream Python code is MIT-licensed;
 the derived C++ runtime code is subject to GPLv3.
 
-The experimental capture engine and integration changes
-are pending maintainer review and final licensing agreement.
+Copyright (c) 2026 Icaro0389 for original contributions.
+
+Original Native IR C++ contributions, including capture engine
+and C++ regression tests, are licensed under GPLv3.
+Original Python integration, YAML configuration and documentation
+contributions are licensed under MIT.
+
+Existing ESPHome copyright and licensing terms are retained.
+See LICENSE.esphome for the full license texts.
+
+This experimental contribution remains subject to maintainer review.
 
 Native IR is disabled by default.

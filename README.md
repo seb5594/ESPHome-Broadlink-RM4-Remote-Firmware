@@ -405,3 +405,10 @@ Thanks as well to
 ## License
 
 [MIT](LICENSE)
+
+## Native IR licensing
+
+The experimental Native IR receiver includes code derived from
+ESPHome. Its licensing and attribution are documented in the
+[component README](esphome-broadlink-rm4-remote-firmware/components/remote_receiver/README.md)
+and [ESPHome license](esphome-broadlink-rm4-remote-firmware/components/remote_receiver/LICENSE.esphome).
