@@ -1,0 +1,30 @@
+# Optional HTS2 cable on the verified RM4 PRO V2.1.6 pin map.
+# Other boards are not yet tested. Select feature_hts2: hts2 to enable.
+esphome:
+  # The initial implementation was tested on this version.
+  min_version: 2026.11.3
+
+substitutions:
+  firmware_url: https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware
+  firmware_ref: main
+  firmware_refresh: 1d
+  hts2_update_interval: 60s
+
+external_components:
+  - source:
+      type: git
+      url: ${firmware_url}
+      ref: ${firmware_ref}
+      path: esphome-broadlink-rm4-remote-firmware/components
+    components: [hts2]
+    refresh: ${firmware_refresh}
+
+sensor:
+  - platform: hts2
+    sda: ${pin_hts2_sda}
+    scl: ${pin_hts2_scl}
+    temperature:
+      name: Temperature
+    humidity:
+      name: Humidity
+    update_interval: ${hts2_update_interval}

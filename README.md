@@ -30,7 +30,7 @@ driver adds the **433 MHz radio**.
 |---|---|---|---|---|---|---|---|
 | Broadlink **RM4 Mini** | `RM4_MINI-MAIN-V4.0.1` | RTL8720CF | yes / yes | no radio | yes | **works** | [RM4 Mini](docs/devices/rm4-mini.md) |
 | Broadlink **RM4C Mini** | `RM4_MINI-MAIN-V4.0.1` | RTL8720CF | yes / yes | no radio | yes | **works** | [RM4 Mini](docs/devices/rm4-mini.md) |
-| Broadlink **RM4 Pro** | `RM4_PRO V2.1.6` | RTL8720CF + BL3361 radio | yes / yes | receive and send, **experimental** | yes | pin map verified in the stock firmware, radio receives on a device, sending not confirmed yet | [RM4 Pro](docs/devices/rm4-pro.md) |
+| Broadlink **RM4 Pro** | `RM4_PRO V2.1.6` | RTL8720CF + BL3361 radio | yes / yes | receive and send, **experimental** | yes | RF receive and fixed-code transmit [reported working](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) | [RM4 Pro](docs/devices/rm4-pro.md) |
 | RM4C Pro, other RM4 variants | unknown | probably RTL8720CF | probably | unknown | | **untested**, check the board marking first | [Help wanted](#help-wanted) |
 
 Older generations (RM3, RM mini 3, RM Pro and RM Pro+) are built differently
@@ -50,7 +50,7 @@ What each configuration gives you:
 | Frequency as a choice or a number, kept over restarts | – | 🧪 experimental | – |
 | Learning like the Broadlink app (`rf_learn`) | – | 🧪 experimental | – |
 | 433 MHz signal strength, channel scan | – | 🧪 experimental | – |
-| Temperature/humidity sensor of some models | not mapped | not mapped | not mapped |
+| Temperature/humidity sensor of some models | not mapped | [HTS2](docs/hts2.md), experimental opt-in | [HTS2](docs/hts2.md), experimental opt-in |
 
 ## Quick start
 
@@ -266,9 +266,10 @@ See [Using the Broadlink integration](docs/broadlink-integration.md).
 
 ## 433 MHz radio (experimental)
 
-> **Experimental.** The radio driver was written from a flash dump of the
-> stock firmware. The module answers and frames are received on a device,
-> sending is not confirmed yet. Infrared does not depend on it.
+> **Experimental.** [Hardware reports](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) demonstrate
+> reception and fixed-code transmission on the RM4 Pro. Native frequency
+> sweep and learning are not independently verified. Infrared does not depend
+> on the radio.
 
 The 433 MHz radio of the RM4 Pro is a separate module, BL3361-1. The Wi-Fi chip
 tunes it over a UART and exchanges the raw signal with it through one data pin.

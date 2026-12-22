@@ -11,6 +11,8 @@ substitutions:
   # The workflow puts `feature_rf: none` here for the check of the RM4 Pro without
   # the radio, and leaves the line empty otherwise.
   # __RF_LINE__
+  # The workflow sets feature_hts2 only for the two opt-in test cases.
+  # __HTS2_LINE__
 
 packages:
   remote:
