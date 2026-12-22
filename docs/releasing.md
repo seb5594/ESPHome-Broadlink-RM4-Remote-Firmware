@@ -40,6 +40,10 @@ touching the CI:
 A device that is added to the CI goes into the `configurations` of the `versions`
 job, with the files its `min_version` comes from.
 
+A pull request from a fork has no access to the action and goes without these
+builds. The host tests and the builds of the remote package, with the newest ESPHome,
+run for it as well, and everything else runs once it is on `main`.
+
 ## What the workflow checks
 
 It stops with a message, and publishes nothing, if

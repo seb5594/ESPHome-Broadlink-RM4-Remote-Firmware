@@ -76,7 +76,12 @@ jobs:
   # PyPI and from the min_version of the project, see docs/releasing.md: the oldest
   # release a device supports, the newest patch of the last minor series and the
   # newest pre-release, so every new release is picked up without a change here.
+  #
+  # The actions for it are in a private repository, which a pull request from a fork
+  # cannot read. Such a pull request goes without this matrix; the host tests and the
+  # builds of the remote package below run for it as well.
   versions:
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -162,9 +167,9 @@ jobs:
           post-compile-check: .github/tests/check_receiver_fix.sh
 
   # Checks that every device file resolves when it is pulled in as a remote
-  # package at this very commit, which is how users include it. The RM4 Pro is
-  # compiled as well: that exercises the include paths and the component download
-  # the way they work outside of a clone.
+  # package at this very commit, which is how users include it. Those that load
+  # components are compiled as well: that exercises the include paths and the
+  # component download the way they work outside of a clone.
   remote-package:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -175,6 +180,11 @@ jobs:
           - device: rm4-mini
             files: esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml
             compile: false
+          # The only feature of the RM4 mini that loads a component from GitHub.
+          - device: rm4-mini-broadlink
+            files: esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml
+            compile: true
+            broadlink: broadlink
           - device: rm4-pro
             files: esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
             compile: true
@@ -216,6 +226,7 @@ jobs:
               -e "s|__FILES__|${{ matrix.files }}|g" \
               -e "s|# __RF_LINE__|${{ matrix.rf && format('feature_rf: {0}', matrix.rf) || '' }}|g" \
               -e "s|# __HTS2_LINE__|${{ matrix.hts2 && format('feature_hts2: {0}', matrix.hts2) || '' }}|g" \
+              -e "s|# __BROADLINK_LINE__|${{ matrix.broadlink && format('feature_broadlink: {0}', matrix.broadlink) || '' }}|g" \
               .github/tests/ci-remote.yaml > .github/tests/ci-remote-rendered.yaml
       - name: Validate config
         run: bash .github/tests/run_logged.sh esphome config .github/tests/ci-remote-rendered.yaml
