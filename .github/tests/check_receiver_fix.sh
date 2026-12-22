@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
-# Checks that the IR receiver fix made it into a compiled firmware. Before
-# ESPHome 2026.11 that is this project's digitalRead() wrapper: it is linked in,
-# and ESPHome's interrupt-safe pin read (used by remote_receiver) calls it
-# instead of LibreTiny's original digitalRead(). ESPHome 2026.11 reads pins with
-# an interrupt through the interrupt object itself, so there the pin read has to
-# call gpio_irq_read() and the wrapper is merely left in place.
+# Checks that the two receiver fixes made it into a compiled firmware.
+#
+# 1. Reading the pin. Before ESPHome 2026.11 that is this project's
+#    digitalRead() wrapper (irq_read.c): it is linked in, and ESPHome's
+#    interrupt-safe pin read (used by remote_receiver) calls it instead of
+#    LibreTiny's original digitalRead(). ESPHome 2026.11 reads pins with an
+#    interrupt through the interrupt object itself, so there the pin read has to
+#    call gpio_irq_read() and the wrapper is merely left in place.
+# 2. Reading the clock. The interrupt handler of the receiver has to take the
+#    time from the replacement of micros(), which is micros.c of this project or,
+#    since ESPHome 2026.12, ESPHome's own one.
 #
 # Usage: check_receiver_fix.sh <esphome build directory>
 set -euo pipefail
 
 build_dir="${1:?usage: $0 <esphome build directory>}"
 isr_read="esphome::ISRInternalGPIOPin::digital_read()"
+receiver_store="esphome::remote_receiver::RemoteReceiverComponentStore"
+receiver_isr="$receiver_store::gpio_intr($receiver_store*)"
 
 # Messages also show up as annotations when running in GitHub Actions.
 fail() {
@@ -40,6 +47,14 @@ for elf in "${elf_files[@]}"; do
   function_body() {
     awk -v name="<$1>:" 'index($0, name) {found = 1} found && /^$/ {exit} found' "$work_dir/disassembly"
   }
+
+  function_body "$receiver_isr" > "$work_dir/receiver_isr"
+  [[ -s "$work_dir/receiver_isr" ]] || fail "$receiver_isr not found in $elf"
+  if ! grep -q '__wrap_micros' "$work_dir/receiver_isr"; then
+    cat "$work_dir/receiver_isr"
+    fail "The receiver takes the time from LibreTiny's micros(), which can step back"
+  fi
+  echo "::notice::The receiver takes the time from the free-running timer, the clock fix is active"
 
   function_body "$isr_read" > "$work_dir/isr_read"
   [[ -s "$work_dir/isr_read" ]] || fail "$isr_read not found in $elf"

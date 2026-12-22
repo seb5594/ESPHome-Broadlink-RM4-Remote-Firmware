@@ -14,16 +14,22 @@ substitutions:
 
 esphome:
   min_version: 2026.9.0
-  # Lets interrupt-driven pins (the IR receiver) be read from the interrupt
-  # handler. Without it LibreTiny drops the interrupt on the first edge and
-  # nothing is received. Details in irq_read.c. The include path is resolved
-  # next to this file.
+  # Two functions of LibreTiny are replaced at link time, because the receivers
+  # call them from an interrupt handler and neither works there. ESPHome brings
+  # both fixes itself by now, these are for the versions before:
+  #   digitalRead  drops the interrupt on the first edge, so nothing is received
+  #                (until ESPHome 2026.10). Details in irq_read.c.
+  #   micros       can step back by a millisecond, which damages received codes
+  #                (until ESPHome 2026.11). Details in micros.c.
+  # The include paths are resolved next to this file.
   build_flags:
     - -Wl,--wrap=digitalRead
+    - -Wl,--wrap=micros
     # Read by LibreTiny at Wi-Fi start, an empty value changes nothing.
     - -DLT_WIFI_STA_MAC=${mac_address}
   includes:
     - irq_read.c
+    - micros.c
 
 rtl87xx:
   board: generic-rtl8720cf-2mb-992k
