@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace esphome::broadlink_compat {
@@ -44,6 +45,9 @@ constexpr uint32_t INFRARED_TRAILING_GAP_TICKS = 0x0D05;
 constexpr uint32_t MAX_TICKS = 0xFFFF;
 /// The pause put after a radio transmission that ends with a pulse.
 constexpr uint32_t RADIO_DEFAULT_GAP_US = 10000;
+/// A learned code goes to the client in one datagram and comes back in one when it
+/// is sent. Up to this size the network does not have to split it.
+constexpr size_t MAX_LEARNED_CODE_SIZE = 1400;
 
 /// One unit of the timings in microseconds is 8192/269.
 inline uint32_t ticks_from_us(uint32_t us) { return static_cast<uint32_t>((static_cast<uint64_t>(us) * 269 + 4096) / 8192); }
@@ -108,8 +112,9 @@ inline void write_length(std::vector<uint8_t> *code) {
 
 /// Appends the durations of `timings` in units, skipping a leading off time and
 /// folding neighbours with the same sign, so on and off always alternate.
-inline size_t append_timings(std::vector<uint8_t> *out, const std::vector<int32_t> &timings) {
+inline size_t append_timings(std::vector<uint8_t> *out, std::span<const int32_t> timings) {
   std::vector<uint32_t> durations;
+  durations.reserve(timings.size());
   bool last_on = false;
   for (int32_t timing : timings) {
     const bool on = timing > 0;
@@ -172,7 +177,7 @@ inline bool decode_code(const uint8_t *data, size_t size, DecodedCode *code) {
 
 /// An infrared code as the Broadlink learns it. A code that ends with a pulse
 /// gets the usual off time after it, so a repeat does not run into it.
-inline std::vector<uint8_t> encode_infrared(const std::vector<int32_t> &timings, uint8_t repeat = 0) {
+inline std::vector<uint8_t> encode_infrared(std::span<const int32_t> timings, uint8_t repeat = 0) {
   std::vector<uint8_t> code = {TYPE_INFRARED, repeat, 0, 0};
   const size_t count = detail::append_timings(&code, timings);
   if (count % 2 == 1)
@@ -196,17 +201,20 @@ inline uint8_t rm4_radio_type(uint32_t carrier_khz) {
 
 /// A radio code in the format of the RM4 Pro: the carrier in the header and
 /// `frames` copies of the transmission written out, because that format has no
-/// repeat count. `timings` is one transmission and should end with the pause
-/// after it, which then separates the copies.
-inline std::vector<uint8_t> encode_rm4_radio(const std::vector<int32_t> &timings, uint32_t carrier_khz,
-                                             unsigned frames) {
+/// repeat count. A long transmission gets fewer copies, see MAX_LEARNED_CODE_SIZE.
+/// `timings` is one transmission and should end with the pause after it, which
+/// then separates the copies.
+inline std::vector<uint8_t> encode_rm4_radio(std::span<const int32_t> timings, uint32_t carrier_khz, size_t frames) {
   std::vector<uint8_t> code = {rm4_radio_type(carrier_khz), RM4_RADIO_MARKER, 0, 0};
   for (int i = 0; i < 4; i++)
     code.push_back(static_cast<uint8_t>(carrier_khz >> (8 * i)));
   std::vector<uint8_t> frame;
   if (detail::append_timings(&frame, timings) % 2 == 1)
     detail::append_ticks(&frame, ticks_from_us(RADIO_DEFAULT_GAP_US));
-  for (unsigned i = 0; i < (frames == 0 ? 1 : frames); i++)
+  const size_t fitting = (MAX_LEARNED_CODE_SIZE - code.size()) / std::max<size_t>(1, frame.size());
+  frames = std::clamp<size_t>(frames, 1, std::max<size_t>(1, fitting));  // one at least, however long
+  code.reserve(code.size() + frames * frame.size());
+  for (size_t i = 0; i < frames; i++)
     code.insert(code.end(), frame.begin(), frame.end());
   detail::write_length(&code);
   return code;

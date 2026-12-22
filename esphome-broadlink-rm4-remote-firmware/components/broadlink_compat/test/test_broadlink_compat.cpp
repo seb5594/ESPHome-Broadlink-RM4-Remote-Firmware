@@ -5,8 +5,11 @@
 // The conversation with the real client library of Home Assistant is tested
 // by test_with_library.py, which drives host_server.cpp.
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -16,6 +19,7 @@
 #include "lan_server.h"
 
 using namespace esphome::broadlink_compat;
+using Timings = std::vector<int32_t>;
 
 static int failures = 0;
 
@@ -155,7 +159,7 @@ static void test_infrared_codes() {
   CHECK(decoded.timings[5] < -101000);
 
   // A leading pause is dropped, neighbours of the same sign are joined.
-  CHECK(encode_infrared({-100, 300, 300, -600}) == encode_infrared({600, -600}));
+  CHECK(encode_infrared(Timings{-100, 300, 300, -600}) == encode_infrared(Timings{600, -600}));
 }
 
 static void test_radio_codes() {
@@ -194,10 +198,154 @@ static void test_radio_codes() {
   CHECK(decoded.repeat == 3);
   CHECK(decoded.timings.size() == 4);
 
+  // Six copies of a long transmission would not fit a datagram any more.
+  Timings long_transmission;
+  for (int i = 0; i < 256; i++)
+    long_transmission.insert(long_transmission.end(), {400, -800});
+  const Bytes long_code = encode_rm4_radio(long_transmission, 433920, 6);
+  CHECK(long_code.size() <= MAX_LEARNED_CODE_SIZE);
+  CHECK(decode_code(long_code.data(), long_code.size(), &decoded));
+  CHECK(decoded.timings.size() == 2 * long_transmission.size());
+  CHECK(!decode_code(nullptr, 0, &decoded));
+  CHECK(encode_rm4_radio(Timings{}, 433920, 6).size() == 8);
+
   const Bytes unknown = from_hex("12000100" "0a");
   CHECK(!decode_code(unknown.data(), unknown.size(), &decoded));
   const Bytes cut = from_hex("26000300" "00" "01");
   CHECK(!decode_code(cut.data(), cut.size(), &decoded));
+}
+
+/// A remote that only counts what it is asked to send.
+class CountingRemote : public RemoteBackend {
+ public:
+  unsigned sent{0};
+
+  bool send_code(const DecodedCode &) override {
+    this->sent++;
+    return true;
+  }
+  bool start_infrared_learning() override { return true; }
+  bool start_frequency_search() override { return true; }
+  bool start_radio_learning(uint32_t) override { return true; }
+  void cancel_learning() override {}
+  bool read_climate(float *, float *) override { return false; }
+};
+
+/// The server and a client that has a session with it.
+class Conversation {
+ public:
+  CountingRemote remote;
+  LanServer server{&this->remote, [this]() { return this->random_ = this->random_ * 1664525u + 1013904223u; }};
+
+  Conversation() {
+    const Bytes reply = this->answer(this->handshake());
+    Bytes payload(reply.begin() + HEADER_SIZE, reply.end());
+    Aes128(INITIAL_KEY.data()).cbc_decrypt(INITIAL_IV, payload.data(), payload.size());
+    this->session_ = read_u32(payload.data());
+    std::copy_n(payload.begin() + 4, this->key_.size(), this->key_.begin());
+  }
+
+  Bytes handshake() { return client_request(PACKET_AUTH, ++this->counter_, 0, Bytes(0x50, 0), INITIAL_KEY); }
+  Bytes request(RemoteCommand command, const Bytes &data = {}) {
+    Bytes payload(6 + data.size());
+    write_u16(payload.data(), static_cast<uint16_t>(4 + data.size()));
+    write_u32(payload.data() + 2, static_cast<uint32_t>(command));
+    std::copy(data.begin(), data.end(), payload.begin() + 6);
+    return this->request(payload);
+  }
+  Bytes request(const Bytes &payload) {
+    return client_request(PACKET_COMMAND, ++this->counter_, this->session_, payload, this->key_);
+  }
+  /// What the server answers, empty if it does not.
+  Bytes answer(const Bytes &frame) {
+    const uint8_t local_ip[4] = {192, 168, 1, 50};
+    Bytes reply;
+    return this->server.handle(frame.data(), frame.size(), local_ip, &reply) ? reply : Bytes{};
+  }
+  int16_t error_of(const Bytes &frame) { return static_cast<int16_t>(read_u16(this->answer(frame).data() + OFFSET_ERROR)); }
+
+ private:
+  uint32_t random_{1};
+  uint16_t counter_{0x8000};
+  uint32_t session_{0};
+  AesKey key_{};
+};
+
+static void test_repeated_request_is_carried_out_once() {
+  Conversation talk;
+  const Bytes code = encode_infrared(Timings{9000, -4500, 560, -560, 560});
+  const Bytes request = talk.request(RemoteCommand::SEND_DATA, code);
+  const Bytes reply = talk.answer(request);
+  CHECK(!reply.empty());
+  CHECK(talk.answer(request) == reply);
+  CHECK(talk.remote.sent == 1);
+
+  // The same code in a request of its own is the key pressed again.
+  CHECK(talk.error_of(talk.request(RemoteCommand::SEND_DATA, code)) == ERROR_NONE);
+  CHECK(talk.remote.sent == 2);
+
+  // A repeated handshake does not use up another session.
+  const Bytes handshake = talk.handshake();
+  const Bytes session = talk.answer(handshake);
+  for (size_t i = 0; i < LanServer::MAX_SESSIONS; i++)
+    CHECK(talk.answer(handshake) == session);
+  CHECK(talk.error_of(talk.request(RemoteCommand::CHECK_SENSORS)) == ERROR_NONE);
+}
+
+static void test_noise_does_not_end_learning() {
+  Conversation talk;
+  CHECK(!talk.server.learned_infrared(Timings(20, 560)));  // nobody asked for a code
+  talk.answer(talk.request(RemoteCommand::ENTER_LEARNING));
+  CHECK(!talk.server.learned_infrared(Timings{300, -25000}));
+  CHECK(!talk.server.learned_infrared(Timings{9000, -2250, 560, -25000}));  // NEC, key held
+  CHECK(talk.error_of(talk.request(RemoteCommand::CHECK_DATA)) == ERROR_NOTHING_LEARNED);
+
+  Timings code = {9000, -4500};
+  for (int bit = 0; bit < 32; bit++)
+    code.insert(code.end(), {560, bit % 3 == 0 ? -1690 : -560});
+  CHECK(talk.server.learned_infrared(code));
+  CHECK(talk.error_of(talk.request(RemoteCommand::CHECK_DATA)) == ERROR_NONE);
+}
+
+/// Anybody in the network can send anything to the device. Damaged requests must
+/// not do any harm; build with -fsanitize=address,undefined to see if they do.
+static void test_damaged_requests() {
+  Conversation talk;
+  std::minstd_rand random(4711);
+  const std::vector<Bytes> requests = {
+      talk.handshake(),
+      talk.request(RemoteCommand::SEND_DATA, encode_infrared(Timings{9000, -4500, 560, -560, 560})),
+      talk.request(RemoteCommand::SEND_DATA, encode_rm4_radio(Timings{300, -900, 900, -9000}, 433920, 3)),
+      talk.request(RemoteCommand::FIND_RF_PACKET, {0x00, 0x9F, 0x06, 0x00}),
+      Bytes(HELLO_SIZE, 0),
+  };
+  for (int i = 0; i < 3000; i++) {
+    Bytes frame = requests[random() % requests.size()];
+    for (unsigned changes = random() % 4; changes > 0; changes--)
+      frame[random() % frame.size()] = static_cast<uint8_t>(random());
+    if (random() % 4 == 0)
+      frame.resize(random() % (HEADER_SIZE + MAX_PAYLOAD_SIZE + 64));
+    // Most changes are caught by the checksum, so half of the frames get a right one.
+    if (frame.size() >= HEADER_SIZE && random() % 2 == 0)
+      write_u16(frame.data() + OFFSET_CHECKSUM, frame_checksum(frame.data(), frame.size()));
+    talk.answer(frame);
+  }
+  CHECK(talk.server.name() == "Broadlink");
+
+  // Nonsense in a request that is fine otherwise.
+  constexpr std::array<uint8_t, 4> CODE_TYPES = {TYPE_INFRARED, TYPE_RADIO_433, TYPE_RADIO_315, TYPE_RM4_RADIO_433_92};
+  for (int i = 0; i < 3000; i++) {
+    Bytes data(random() % 128);
+    for (auto &byte : data)
+      byte = static_cast<uint8_t>(random());
+    CHECK(!talk.answer(talk.request(data)).empty());
+    if (data.size() >= 4) {
+      data[0] = CODE_TYPES[random() % CODE_TYPES.size()];
+      data[3] = 0;  // a length that may fit
+    }
+    CHECK(!talk.answer(talk.request(static_cast<RemoteCommand>(random() % 0x28), data)).empty());
+  }
+  CHECK(talk.error_of(talk.request(RemoteCommand::CHECK_SENSORS)) == ERROR_NONE);
 }
 
 int main() {
@@ -208,6 +356,9 @@ int main() {
   test_reply_layout();
   test_infrared_codes();
   test_radio_codes();
+  test_repeated_request_is_carried_out_once();
+  test_noise_does_not_end_learning();
+  test_damaged_requests();
   if (failures == 0)
     std::printf("all tests passed\n");
   return failures == 0 ? 0 : 1;

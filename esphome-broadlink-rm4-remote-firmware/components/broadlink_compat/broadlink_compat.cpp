@@ -2,6 +2,7 @@
 
 #include <cerrno>
 #include <cinttypes>
+#include <string_view>
 
 #include <lwip/netif.h>
 #include <lwip/sockets.h>
@@ -49,8 +50,8 @@ void BroadlinkCompat::dump_config() {
 }
 
 void BroadlinkCompat::loop() {
-  for (int i = 0; i < MAX_DATAGRAMS_PER_LOOP; i++)
-    this->serve_datagram_();
+  for (int i = 0; i < MAX_DATAGRAMS_PER_LOOP && this->serve_datagram_(); i++) {
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -79,14 +80,14 @@ bool BroadlinkCompat::open_socket_() {
   return true;
 }
 
-void BroadlinkCompat::serve_datagram_() {
+bool BroadlinkCompat::serve_datagram_() {
   uint8_t *buffer = this->datagram_.data();
   sockaddr_in sender{};
   socklen_t sender_size = sizeof(sender);
   const int size = lwip_recvfrom(this->socket_, buffer, this->datagram_.size(), MSG_DONTWAIT,
                                  reinterpret_cast<sockaddr *>(&sender), &sender_size);
   if (size <= 0)
-    return;
+    return false;
 
   // The own address is part of the answer to a discovery.
   uint8_t local_ip[4] = {0, 0, 0, 0};
@@ -97,9 +98,9 @@ void BroadlinkCompat::serve_datagram_() {
   }
 
   Bytes reply;
-  if (!this->server_.handle(buffer, static_cast<size_t>(size), local_ip, &reply))
-    return;
-  lwip_sendto(this->socket_, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr *>(&sender), sender_size);
+  if (this->server_.handle(buffer, static_cast<size_t>(size), local_ip, &reply))
+    lwip_sendto(this->socket_, reply.data(), reply.size(), 0, reinterpret_cast<sockaddr *>(&sender), sender_size);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,19 +172,13 @@ bool BroadlinkCompat::start_infrared_learning() {
   if (this->receiver_ == nullptr)
     return false;
   ESP_LOGI(TAG, "Learning an infrared code for the Broadlink integration");
-  this->learning_infrared_ = true;
-  return true;
+  return true;  // the receiver always listens, see on_receive()
 }
 
 bool BroadlinkCompat::on_receive(remote_base::RemoteReceiveData data) {
-  if (!this->learning_infrared_)
-    return false;
-  std::vector<int32_t> timings;
-  for (int32_t timing : data.get_raw_data())
-    timings.push_back(timing);
-  this->learning_infrared_ = false;
-  ESP_LOGI(TAG, "Learned an infrared code of %u timings", (unsigned) timings.size());
-  this->server_.learned_infrared(timings);
+  const std::span<const int32_t> timings = data.get_raw_data();
+  if (this->server_.learned_infrared(timings))
+    ESP_LOGI(TAG, "Learned an infrared code of %u timings", (unsigned) timings.size());
   return false;  // other listeners, like the IR Receiver entity, get it as well
 }
 
@@ -205,7 +200,6 @@ bool BroadlinkCompat::start_radio_learning(uint32_t carrier_khz) {
 }
 
 void BroadlinkCompat::cancel_learning() {
-  this->learning_infrared_ = false;
 #ifdef USE_BROADLINK_COMPAT_RADIO
   if (this->radio_ != nullptr)
     this->radio_->cancel();
@@ -213,7 +207,7 @@ void BroadlinkCompat::cancel_learning() {
 }
 
 void BroadlinkCompat::on_radio_learn_(const char *phase, uint32_t frequency_khz, const std::vector<int32_t> &code) {
-  const std::string what(phase);
+  const std::string_view what(phase);
   if (what == "found")
     this->server_.frequency_found(frequency_khz);
   else if (what == "learned")

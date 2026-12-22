@@ -74,7 +74,8 @@ class BroadlinkCompat : public Component, public RemoteBackend, public remote_ba
   static constexpr uint32_t DEFAULT_315_KHZ = 315000;
 
   bool open_socket_();
-  void serve_datagram_();
+  /// Handles the next datagram, false if there is none.
+  bool serve_datagram_();
   bool send_infrared_(const DecodedCode &code);
   bool send_radio_(const DecodedCode &code);
   /// The carrier for a radio code that does not name one.
@@ -86,7 +87,6 @@ class BroadlinkCompat : public Component, public RemoteBackend, public remote_ba
   /// Room for the largest request, kept off the stack of the main loop.
   std::array<uint8_t, HEADER_SIZE + MAX_PAYLOAD_SIZE> datagram_{};
   uint16_t product_id_{0};
-  bool learning_infrared_{false};
 
   remote_base::RemoteTransmitterBase *transmitter_{nullptr};
   remote_base::RemoteReceiverBase *receiver_{nullptr};

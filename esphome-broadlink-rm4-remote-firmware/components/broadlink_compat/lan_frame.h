@@ -121,6 +121,8 @@ inline uint16_t frame_checksum(const uint8_t *frame, size_t size) {
 struct Request {
   uint16_t type{0};
   uint16_t counter{0};
+  /// Of the whole frame, with the counter in it.
+  uint16_t checksum{0};
   uint32_t session_id{0};
   /// Decrypted, still padded with the zeros that filled the last block.
   Bytes payload;
@@ -148,6 +150,7 @@ inline ParseResult parse_request_header(const uint8_t *frame, size_t size, Reque
     return ParseResult::INVALID;
   request->type = read_u16(frame + OFFSET_TYPE);
   request->counter = read_u16(frame + OFFSET_COUNTER);
+  request->checksum = read_u16(frame + OFFSET_CHECKSUM);
   request->session_id = read_u32(frame + OFFSET_SESSION);
   return ParseResult::OK;
 }
@@ -186,7 +189,7 @@ inline Bytes build_reply(const Identity &identity, const Request &request, uint3
   write_u16(frame.data() + OFFSET_PAYLOAD_CHECKSUM, checksum(payload.data(), payload.size()));
 
   uint8_t *body = frame.data() + HEADER_SIZE;
-  std::memcpy(body, payload.data(), payload.size());
+  std::copy(payload.begin(), payload.end(), body);
   Aes128(key.data()).cbc_encrypt(INITIAL_IV, body, padded);
 
   write_u16(frame.data() + OFFSET_CHECKSUM, checksum(frame.data(), frame.size()));

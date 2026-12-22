@@ -32,6 +32,7 @@
 #include <cmath>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -83,9 +84,12 @@ class LanServer {
   /// needs one; a second one (the Broadlink app on the side, a script) must not
   /// throw it out.
   static constexpr size_t MAX_SESSIONS = 4;
-  /// How many copies of a learned radio transmission a code holds. Receivers
-  /// often want to see a code more than once before they act.
-  static constexpr unsigned LEARNED_RADIO_FRAMES = 6;
+  /// How many copies of a learned radio transmission a code holds at most.
+  /// Receivers often want to see a code more than once before they act.
+  static constexpr size_t LEARNED_RADIO_FRAMES = 6;
+  /// Fewer timings are no key press but a flash of light on the receiver, or the
+  /// short signal many remotes send while a key is held. Real codes start at 14.
+  static constexpr size_t MIN_INFRARED_TIMINGS = 10;
 
   /// `random` gives fresh random numbers for session IDs and keys.
   LanServer(RemoteBackend *backend, std::function<uint32_t()> random)
@@ -128,23 +132,28 @@ class LanServer {
     }
     session->last_used = ++this->use_counter_;
 
-    int16_t error = ERROR_NONE;
-    const Bytes payload = this->handle_command_(request.payload, &error);
-    *reply = build_reply(this->identity_, request, session->id, error, payload, session->key);
+    if (!session->last.answers(request)) {
+      int16_t error = ERROR_NONE;
+      const Bytes payload = this->handle_command_(request.payload, &error);
+      session->last = Exchange(request, build_reply(this->identity_, request, session->id, error, payload, session->key));
+    }
+    *reply = session->last.reply;
     return true;
   }
 
   // ----- Results from the backend -----
 
-  /// An infrared code arrived. Kept only while the integration asked to learn one.
-  void learned_infrared(const std::vector<int32_t> &timings) {
-    if (this->learning_ != Learning::INFRARED)
-      return;
+  /// An infrared code arrived. True if it is the one the integration waits for,
+  /// false if it goes on waiting.
+  bool learned_infrared(std::span<const int32_t> timings) {
+    if (this->learning_ != Learning::INFRARED || timings.size() < MIN_INFRARED_TIMINGS)
+      return false;
     this->learned_ = encode_infrared(timings);
     this->learning_ = Learning::NONE;
+    return true;
   }
   /// A radio code arrived, one transmission ending with its pause.
-  void learned_radio(const std::vector<int32_t> &timings, uint32_t carrier_khz) {
+  void learned_radio(std::span<const int32_t> timings, uint32_t carrier_khz) {
     if (this->learning_ != Learning::RADIO)
       return;
     this->learned_ = encode_rm4_radio(timings, carrier_khz, LEARNED_RADIO_FRAMES);
@@ -161,10 +170,31 @@ class LanServer {
  protected:
   enum class Learning : uint8_t { NONE, INFRARED, FREQUENCY, RADIO };
 
+  /// A request and the reply it got.
+  ///
+  /// The client repeats a request every second until the reply comes, and the reply
+  /// to a code comes when the code is out. The repeats that piled up meanwhile get
+  /// the same reply. Carried out again, they would press the key once more.
+  struct Exchange {
+    uint16_t counter{0};
+    uint16_t checksum{0};
+    Bytes reply;
+
+    Exchange() = default;
+    Exchange(const Request &request, Bytes reply)
+        : counter(request.counter), checksum(request.checksum), reply(std::move(reply)) {}
+
+    /// True if `request` is the same request again.
+    bool answers(const Request &request) const {
+      return !this->reply.empty() && this->counter == request.counter && this->checksum == request.checksum;
+    }
+  };
+
   struct Session {
     uint32_t id{0};
     AesKey key{};
     uint32_t last_used{0};
+    Exchange last;
   };
 
   static constexpr uint8_t FIRMWARE_VERSION_REQUEST = 0x68;
@@ -178,13 +208,17 @@ class LanServer {
       *reply = build_reply(this->identity_, *request, 0, ERROR_AUTHENTICATION, {}, INITIAL_KEY);
       return true;
     }
-    Session &session = this->new_session_();
-    Bytes payload(4 + session.key.size());
-    write_u32(payload.data(), session.id);
-    std::copy(session.key.begin(), session.key.end(), payload.begin() + 4);
-    // The handshake reply still goes out with the initial key, the client
-    // switches to the new one after reading it.
-    *reply = build_reply(this->identity_, *request, 0, ERROR_NONE, payload, INITIAL_KEY);
+    if (!this->last_handshake_.answers(*request)) {
+      const Session &session = this->new_session_();
+      Bytes payload(4 + session.key.size());
+      write_u32(payload.data(), session.id);
+      std::copy(session.key.begin(), session.key.end(), payload.begin() + 4);
+      // The handshake reply still goes out with the initial key, the client
+      // switches to the new one after reading it.
+      this->last_handshake_ =
+          Exchange(*request, build_reply(this->identity_, *request, 0, ERROR_NONE, payload, INITIAL_KEY));
+    }
+    *reply = this->last_handshake_.reply;
     return true;
   }
 
@@ -215,6 +249,7 @@ class LanServer {
     for (size_t i = 0; i < slot->key.size(); i += 4)
       write_u32(slot->key.data() + i, this->random_());
     slot->last_used = ++this->use_counter_;
+    slot->last = Exchange();
     return *slot;
   }
 
@@ -336,6 +371,7 @@ class LanServer {
   bool locked_{false};
 
   std::array<Session, MAX_SESSIONS> sessions_{};
+  Exchange last_handshake_;
   uint32_t use_counter_{0};
 
   Learning learning_{Learning::NONE};

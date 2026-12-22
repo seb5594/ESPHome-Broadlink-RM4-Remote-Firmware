@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <random>
+#include <thread>
 
 #include "lan_server.h"
 
@@ -32,7 +33,7 @@ uint32_t now_ms() {
 /// What a user does with the remote in front of the device, played back a
 /// moment after the integration starts learning.
 constexpr uint32_t USER_REACTION_MS = 300;
-const std::vector<int32_t> REMOTE_INFRARED = {9000, -4500, 560, -560, 560, -1690, 560};
+const std::vector<int32_t> REMOTE_INFRARED = {9000, -4500, 560, -560, 560, -1690, 560, -1690, 560, -560, 560};
 const std::vector<int32_t> REMOTE_RADIO = {350, -1050, 1050, -350, 350, -1050, 350, -10850};
 constexpr uint32_t REMOTE_CARRIER_KHZ = 433920;
 
@@ -48,6 +49,11 @@ class PretendRemote : public RemoteBackend {
       std::printf(i == 0 ? "%d" : ", %d", static_cast<int>(code.timings[i]));
     std::printf("]}\n");
     std::fflush(stdout);
+    // The device does nothing else until the code is out.
+    int64_t airtime_us = 0;
+    for (const int32_t timing : code.timings)
+      airtime_us += std::abs(timing);
+    std::this_thread::sleep_for(std::chrono::microseconds(airtime_us * (code.repeat + 1)));
     return true;
   }
   bool start_infrared_learning() override { return this->schedule_(Pending::INFRARED, 0); }

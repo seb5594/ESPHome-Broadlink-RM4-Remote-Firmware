@@ -30,7 +30,7 @@ PORT = 40080
 HOST = "127.0.0.1"
 MAC = bytes.fromhex("ec0bae123456")
 # What host_server.cpp plays back as the remote of the user.
-REMOTE_INFRARED = [9000, 4500, 560, 560, 560, 1690, 560]
+REMOTE_INFRARED = [9000, 4500, 560, 560, 560, 1690, 560, 1690, 560, 560, 560]
 REMOTE_RADIO = [350, 1050, 1050, 350, 350, 1050, 350, 10850]
 # One unit of a Broadlink code is about 30.45 us, a timing may be off by that.
 TOLERANCE_US = 31
@@ -126,6 +126,15 @@ class TestWithLibrary(unittest.IsolatedAsyncioTestCase):
         sent = self.server.next_line()
         self.assertEqual(sent["sent"], "rf315")
         self.assertEqual(sent["repeat"], 4)
+
+    async def test_long_code_is_sent_once(self) -> None:
+        # The library repeats a request every second until the answer comes, which
+        # is after the code is out. The repeats must not press the key again.
+        frame = [300, -900, 900, -300, 300, -9000]
+        await self.device.send_data(remote.pulses_to_rm4_rf(frame, 433.92, frames=130))
+        self.assertEqual(self.server.next_line()["sent"], "rf433")
+        with self.assertRaises(queue.Empty):
+            self.server.lines.get(timeout=0.5)
 
     async def test_learn_infrared_like_the_integration(self) -> None:
         await self.device.enter_learning()
