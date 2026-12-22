@@ -148,8 +148,9 @@ Treat the following as open until somebody has tested it on a device:
 - The **scale of the signal strength**. It is a raw unsigned byte, assumed to
   grow with the signal.
 - The **timing accuracy** of transmitting on the air. The pulses are timed in
-  software, along a schedule: a pulse that comes late does not move the ones
-  after it. How exact the module itself is, only a recording with an SDR can tell.
+  software, along a schedule in which the next pulse makes up for a small delay.
+  The network can still interrupt one for longer. How exact the module itself is,
+  only a recording with an SDR can tell.
 - The exact **meaning of some profile values** (`[9, 0, 90]` in the `rf`
   section of the hardware profile). Only the data pin is used.
 

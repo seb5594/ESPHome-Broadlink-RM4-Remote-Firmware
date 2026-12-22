@@ -182,11 +182,12 @@ void BL3361Component::show_frequency_() {
 
 /// Waits until `end_us`, a time of micros().
 static void wait_until(uint32_t end_us) {
-  // delay(1) ends with the next tick, so this leaves a tick to spare. The main
-  // loop has the highest priority of all tasks and gets the processor right back.
+  // delay(1) ends with the next tick, which leaves at least one more in case another
+  // task holds on to the processor a bit longer. Tasks that rank above the main loop,
+  // like TCP/IP, would interrupt a busy wait just the same.
   constexpr int32_t SHARE_ABOVE_US = 2000;
   const auto remaining_us = [end_us]() { return static_cast<int32_t>(end_us - micros()); };
-  // A long pause is time for Wi-Fi, which waits while the pulses are sent.
+  // A long pause is time for the Wi-Fi driver, which waits while the pulses are sent.
   while (remaining_us() > SHARE_ABOVE_US) {
     App.feed_wdt();
     delay(1);
@@ -730,7 +731,8 @@ void BL3361Component::report_losses_(uint32_t now) {
   const uint32_t new_unconfirmed = growth(this->receive_filter_.unconfirmed(), &this->reported_unconfirmed_);
 
   if (new_overflows != 0) {
-    ESP_LOGW(TAG, "%" PRIu32 " pulses were lost in the last minute, the main loop was busy for too long", new_overflows);
+    ESP_LOGW(TAG, "%" PRIu32 " pulses were lost in the last minute, the main loop was busy for too long",
+             new_overflows);
   }
   if (new_rate_limited != 0) {
     ESP_LOGW(TAG,

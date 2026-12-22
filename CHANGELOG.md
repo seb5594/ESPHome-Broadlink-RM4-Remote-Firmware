@@ -47,7 +47,7 @@ pulses are positive and pauses negative now, as everywhere else in ESPHome. Up t
   Learning and sending with HAIR worked anyway and gives the same codes as before.
 - **Radio codes go out on time.** Every pulse was timed on its own and a few
   microseconds too long, which added up over a long code. The pulses follow a
-  schedule now: one that comes late does not move the ones after it.
+  schedule now, in which such small delays are made up for by the next pulse.
 - **Long pauses in a radio code cannot reset the device any more.** The watchdog
   only got its turn between two repeats, but codes learned with the stock firmware
   can have pauses of more than a second in them, see
