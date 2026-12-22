@@ -13,7 +13,9 @@ everything you built around a Broadlink keeps working after the flash:
 - tools built on the integration, and the `broadlink` Python library on your PC.
 
 The ESPHome integration keeps working next to it. Use both, or the Broadlink
-integration only and ESPHome just for updates.
+integration only and ESPHome just for updates. (Without a connection to the
+ESPHome integration a device normally restarts every 15 minutes; with this
+feature it does not.)
 
 This is new and has been tested against the library of the integration
 (`broadlink-async`), not yet on a device. Please report how it goes in an
@@ -60,10 +62,11 @@ integration shows it in the device info, the library lists all of them in
 | learn infrared | takes the next code the IR receiver hears |
 | search a frequency | runs the same search as `rf_find_frequency`, hold the key of the remote |
 | learn radio | tunes to the frequency and waits up to 30 s for a code that comes twice, like `rf_learn` |
-| temperature and humidity | 0, which tells the integration that no HTS2 cable is connected |
+| temperature and humidity | the values of the [HTS2 cable](hts2.md) with `feature_hts2: hts2`, or of sensors you name under [Options](#options); otherwise 0, which tells the integration that there is no cable |
 
-A learned radio code holds the transmission six times, as receivers often want
-to see it more than once. The `esphome.<name>_rf_learn` events fire while the
+A learned radio code holds the transmission up to six times, as receivers often
+want to see it more than once. A long one is held fewer times, so that the code
+fits into one network packet. The `esphome.<name>_rf_learn` events fire while the
 integration learns, so a dashboard card for the radio follows along.
 
 ## Things to know
@@ -75,8 +78,10 @@ integration learns, so a dashboard card for the radio follows along.
   device can send codes with it. Leave the feature off if that matters to you.
 - Name and lock state set through the app or the integration last until the
   next restart.
+- A radio code occupies the device until it is out, for 20 s at most. Infrared
+  goes out in the background.
 - The firmware version shown by the integration is the version of this project:
-  1.6.0 shows as 10600.
+  2.0.0 shows as 20000.
 
 ## Options
 
@@ -90,7 +95,8 @@ broadlink_compat:
   # broadlink-async. The default follows the hardware: 0x6026 (RM4 pro) with
   # the radio, 0x610E (RM4 mini) without.
   product_id: 0x520D
-  # Feed the sensors of the integration from sensors of your own.
+  # Feed the sensors of the integration from sensors of your own. The values of
+  # the HTS2 cable are taken without this.
   temperature_sensor: my_temperature
   humidity_sensor: my_humidity
 ```
@@ -102,5 +108,7 @@ The protocol is written without any dependency on ESPHome
 runs it on a PC with a pretend remote behind it and lets `broadlink-async`, the
 library of the integration, talk to it as it would to a real RM4 Pro:
 discovery, the handshake, firmware version, sensors, sending infrared and radio
-codes, learning both, and a new session after the device forgot the old one.
-The firmware is built with the feature for the RM4 mini and the RM4 Pro.
+codes, learning both, codes that take longer than the library waits for an answer,
+and a new session after the device forgot the old one. Damaged and cut off packets
+are thrown at it as well, under a memory checker. The firmware is built with the
+feature for the RM4 mini and the RM4 Pro.

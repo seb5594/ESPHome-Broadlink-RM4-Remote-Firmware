@@ -26,8 +26,7 @@ class BL3361Component;
 ///   transmitter  sends the raw timings Home Assistant hands over
 ///   receiver     passes every transmission the module receives on to the API as
 ///                a receive event, the same ones that fire `on_receive` of the
-///                component. Home Assistant creates the entity for it as soon as
-///                its integration supports receivers
+///                component. Home Assistant has an entity for it since 2026.12
 class RadioFrequencyEntity : public radio_frequency::RadioFrequency, public Parented<BL3361Component> {
  public:
   void setup() override;

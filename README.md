@@ -46,11 +46,12 @@ What each configuration gives you:
 | Over-the-air updates, fallback hotspot | ✅ | ✅ | ✅ |
 | 433 MHz receive (event with raw timings) | – | 🧪 experimental | – |
 | 433 MHz send (`rf_send_raw` action, `radio_frequency` entity) | – | 🧪 experimental | – |
-| 433 MHz receive as `radio_frequency` receiver (for HAIR, needs Home Assistant with ESPHome receivers) | – | 🧪 experimental | – |
+| 433 MHz receive as `radio_frequency` receiver (for HAIR, needs Home Assistant 2026.12) | – | 🧪 experimental | – |
 | Frequency as a choice or a number, kept over restarts | – | 🧪 experimental | – |
 | Learning like the Broadlink app (`rf_learn`) | – | 🧪 experimental | – |
 | 433 MHz signal strength, channel scan | – | 🧪 experimental | – |
 | Temperature/humidity sensor of some models | not mapped | [HTS2](docs/hts2.md), experimental opt-in | [HTS2](docs/hts2.md), experimental opt-in |
+| Works with the [Broadlink integration](docs/broadlink-integration.md) like a stock RM4 | 🧪 experimental opt-in | 🧪 experimental opt-in | 🧪 experimental opt-in |
 
 ## Quick start
 
@@ -285,9 +286,7 @@ Assistant you get:
   while you hold a key and captures the code when you press it briefly.
 - **Sending**: `rf_send_raw` and `rf_send_raw_at` send a code, the native
   **RF Transmitter** entity lets other integrations send through the radio; the
-  **RF Receiver** entity reports what it hears, as far as Home Assistant supports
-  receivers (the ESPHome integration of 2026.11 does not yet, 2026.12 is
-  expected to).
+  **RF Receiver** entity reports what it hears (Home Assistant 2026.12 or newer).
 - **Receiving**: every code that arrives is fired as the event
   `esphome.<name>_rf_received` with the pulse timings in `code`.
 - `rf_scan` shows the signal strength of 20 channels around the frequency.
@@ -320,10 +319,15 @@ esphome-broadlink-rm4-remote-firmware/
   features/                  one file per function, the pins come from the model
     ir.yaml                  infrared emitter and receiver (pin_ir_tx, pin_ir_rx)
     rf.yaml                  433 MHz radio of the BL3361 module (pin_rf_data)
+    hts2.yaml                HTS2 cable, opt-in (pin_hts2_sda, pin_hts2_scl)
+    broadlink.yaml           answers the Broadlink integration, opt-in
     controls.yaml            status LED and button (pin_status_led, pin_button)
     none.yaml                stands in for a feature that is switched off
-  common/                    base: API, OTA, hotspot; rtl8720c: board, logger, IR receiver fix
-  components/bl3361/         external component for the 433 MHz radio
+  common/                    base: API, OTA, hotspot; rtl8720c: board, logger, receiver fixes
+  components/                external components
+    bl3361/                  the 433 MHz radio
+    hts2/                    temperature and humidity of the HTS2 cable
+    broadlink_compat/        the Broadlink protocol
 docs/                        guides: configuration, Home Assistant, 433 MHz, devices
 .github/                     CI: lint, host tests, build for every device with every current ESPHome
 ```
@@ -334,14 +338,18 @@ docs/                        guides: configuration, Home Assistant, 433 MHz, dev
 | Model | Identity, pin map and the list of features. One file per Broadlink model. |
 | Feature `ir` | `remote_receiver`, `remote_transmitter` and the `infrared` entities of `ir_rf_proxy`. |
 | Feature `rf` | The radio: frequency entities, receive, send, learning. |
+| Feature `hts2` | Temperature and humidity of the HTS2 cable, off by default. |
+| Feature `broadlink` | The Broadlink protocol for the integration of the same name, off by default. |
 | Feature `controls` | Status LED and physical button. |
 | Base | API, OTA, fallback hotspot and captive portal. |
-| Chip | Board, logger and the receiver fix (`common/rtl8720c.yaml`). |
+| Chip | Board, logger and the receiver fixes (`common/rtl8720c.yaml`). |
 
 Two details worth knowing. The IR receiver does not work on the RTL8720C out of
-the box, because LibreTiny drops the interrupt of a pin when it is read; a
-linker wrap in [`irq_read.c`](esphome-broadlink-rm4-remote-firmware/common/irq_read.c)
-fixes that without touching LibreTiny. And the hardware UART logger is off
+the box: LibreTiny drops the interrupt of a pin when it is read, and its clock
+can step back by a millisecond in the middle of a code. Two linker wraps,
+[`irq_read.c`](esphome-broadlink-rm4-remote-firmware/common/irq_read.c) and
+[`micros.c`](esphome-broadlink-rm4-remote-firmware/common/micros.c), fix that
+without touching LibreTiny. And the hardware UART logger is off
 (`baud_rate: 0`), because it interferes with the receiver interrupts; logs are
 available over Wi-Fi. Everything is explained in
 [ESPHome configuration](docs/configuration.md).
@@ -352,9 +360,10 @@ the features don't cover, a new feature folder; see
 
 ## Branches and versions
 
-- `main` is the stable state. This is **v1.3.0**, see the [changelog](CHANGELOG.md).
-- `dev` is where development happens. To try it, set `ref: dev` (and
-  `firmware_ref: dev` for the RM4 Pro) in the package of your config.
+- `main` is the stable state. This is **v2.0.0**, see the [changelog](CHANGELOG.md).
+- New work is done in a branch and reaches `main` through a pull request. To try
+  it before that, set `ref` in the package of your config and `firmware_ref` in
+  the substitutions to the name of the branch.
 - Configs written for an older release used other file names (`broadlink-rm4-mini.yaml`
   of **v1.0.0**, `devices/rm4-mini/` and `devices/rm4-pro/` of **v1.1.0**,
   `pro-ir.yaml` of **v1.2.0**). They are gone since v1.3.0, see the
@@ -369,6 +378,7 @@ Use a commit hash or tag as `ref` to stay on a fixed state.
 - [Using the Broadlink integration](docs/broadlink-integration.md): answering it like a stock RM4
 - [433 MHz guide](docs/433mhz.md): setup, testing, detecting, rules
 - [RF module protocol](docs/rf-protocol.md): how the radio module works
+- [HTS2 cable](docs/hts2.md): temperature and humidity on the RM4 Pro
 - Device pages: [RM4 Mini](docs/devices/rm4-mini.md), [RM4 Pro](docs/devices/rm4-pro.md)
 - [Adding a model](docs/adding-a-model.md): how the files fit together, for another Broadlink
 - [Releasing](docs/releasing.md): how a version is published
@@ -378,7 +388,11 @@ Use a commit hash or tag as `ref` to stay on a fixed state.
 
 ## Help wanted
 
-- **RM4 Pro owners**: does `Listening on 433.920 MHz` appear in the log? Do key fobs or socket remotes produce events?
+- **RM4 Pro owners**: does `rf_learn` find the frequency of your remote and learn
+  its code? There is a [short test](docs/rf-home-assistant.md#hardware-test-native-learning) for it.
+- **Everybody who comes from the Broadlink integration**: does it work with
+  [`feature_broadlink: broadlink`](docs/broadlink-integration.md), and do your old
+  codes still do what they should?
 - **Other RM4 variants**: board marking, module, and whether it works.
 - **Logic analyzer or SDR owners**: a capture of the UART while the stock
   firmware learns a code settles the open questions of the
@@ -404,6 +418,9 @@ Thanks as well to
   to the RTL8720CF,
 - [ESPHome](https://esphome.io/) for the RTL8720C transmitter work and the IR
   proxy,
+- [Icaro0389](https://github.com/Icaro0389) for the driver of the HTS2 cable, for
+  testing the radio and for the measurements that led to the fix of the
+  infrared receiver,
 - [DAB-LABS](https://github.com/DAB-LABS) for [HAIR](https://github.com/DAB-LABS/HAIR).
 
 ## License

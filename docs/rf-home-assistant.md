@@ -16,7 +16,7 @@ transmitting see the [433 MHz guide](433mhz.md).
   - [Hardware test: native learning](#hardware-test-native-learning)
 - [Using a learned code](#using-a-learned-code)
 - [A car key as a lock](#a-car-key-as-a-lock)
-- [Sending through Home Assistant's radio frequency platform](#sending-through-home-assistants-radio-frequency-platform)
+- [Sending and receiving through Home Assistant's radio frequency platform](#sending-and-receiving-through-home-assistants-radio-frequency-platform)
 - [Receiving](#receiving)
 - [A dashboard for it](#a-dashboard-for-it)
 - [HAIR and the Broadlink integration](#hair-and-the-broadlink-integration)
@@ -47,6 +47,7 @@ The names depend on your `friendly_name`; the examples are for
 | Number | `number.broadlink_rm4_pro_rf_custom_frequency` | Any frequency in MHz. |
 | Sensor | `sensor.broadlink_rm4_pro_rf_signal_strength` | A raw, relative signal strength, diagnostic. |
 | Radio frequency | `radio_frequency.broadlink_rm4_pro_rf_transmitter` | The native entity other integrations send through. |
+| Radio frequency | `radio_frequency.broadlink_rm4_pro_rf_receiver` | The native entity other integrations listen to, from Home Assistant 2026.12 on. |
 | Event | `esphome.broadlink-rm4-pro_rf_received` | Every received code. |
 | Event | `esphome.broadlink-rm4-pro_rf_learn` | The steps of a search or learning session. |
 | Action | `esphome.broadlink_rm4_pro_rf_learn` | Learn a remote: hold a key, then press it briefly. |
@@ -250,8 +251,8 @@ template:
               code: [350, -1050, 1050, -350, 350, -1050, 350, -10850]
 ```
 
-`repeat` is how often the code is sent in a row (1 to 30); remotes repeat while a
-key is held, and 8 to 10 is a good start. `rf_send_raw_at` tunes to
+`repeat` is how often the code is sent in a row (1 to 30, and 20 s in all); remotes
+repeat while a key is held, and 8 to 10 is a good start. `rf_send_raw_at` tunes to
 `frequency_mhz` for this code and goes back to the selected frequency, so it
 works whatever the radio listens on. `rf_send_raw` sends on the current frequency.
 
@@ -312,8 +313,9 @@ press the same key, this is the reason.
 Home Assistant has a native **Radio frequency** platform since 2026.5: an
 entity that represents a sub-GHz transmitter, which **other integrations** use to
 send. Receivers are a second entity type of the platform, see
-[below](#receiving-through-the-platform). The release notes name integrations such as a Honeywell string lights and
-a Novy cooker hood integration. The device offers it as **RF Transmitter**
+[below](#receiving-through-the-platform). The release notes name integrations such
+as a Honeywell string lights and a Novy cooker hood integration. The device offers
+it as **RF Transmitter**
 (`radio_frequency.broadlink_rm4_pro_rf_transmitter`), so such an integration can
 use the RM4 Pro: when you set it up, it asks which transmitter to use, and you
 pick this one.
@@ -332,18 +334,13 @@ to Home Assistant, the same ones that arrive as the event
 **RF Receiver**: Home Assistant (and the ESPHome documentation of the
 `ir_rf_proxy` component) knows a radio entity as a transmitter or as a
 receiver, never as both, and an entity that claims both is treated as a
-receiver only. Release 1.4.0 had one entity for both, which would have lost the
-transmitter once Home Assistant supports receivers. Now the module shows up as
-`RF Transmitter` and `RF Receiver`.
+receiver only. Now the module shows up as `RF Transmitter` and `RF Receiver`.
 
-What is missing is on the Home Assistant side: the ESPHome integration of
-**2026.11.1** creates only the transmitter, it filters for devices that announce a
-transmitter and has no receiver entity (checked in its source). According to the
-release notes of [HAIR](https://github.com/DAB-LABS/HAIR/releases) v1.2.0, ESPHome
-radio receivers follow with **Home Assistant 2026.12**. Until then HAIR shows
-`RF-TX` for the device and no `RF-RX`, and the event `rf_received` is the way to
-get codes. The receiver side of the firmware has not been tried against a Home
-Assistant that supports it yet; reports are welcome.
+The receiver needs **Home Assistant 2026.12** or newer. The ESPHome integration of
+older releases creates only the transmitter; HAIR then shows `RF-TX` for the
+device and no `RF-RX`, and the event `rf_received` is the way to get codes. That
+2026.12 creates the receiver is checked in its source, nobody has reported yet how
+well it works with this device. Reports are welcome.
 
 HAIR is helped by a declared carrier: a receiver that names one frequency tells it
 which band the codes are on. The platform has an optional `frequency:` for that,
@@ -445,12 +442,13 @@ tap on **Learn a remote** guides through both steps with notifications.
   through ESPHome radio receivers on Home Assistant 2026.12, which is what the
   `RF Receiver` of this device is (see
   [above](#receiving-through-the-platform)). Rolling-code remotes such as car
-  keys are not recognized by it. Until the receiver is available, use `rf_learn`
-  and your own switches and buttons for RF.
-- The **Broadlink integration** learns and sends RF through its `remote` entity
-  while the RM4 Pro runs the Broadlink firmware (`remote.learn_command` with
-  `command_type: rf`, also in two steps: hold, then press briefly). With this
-  firmware the equivalents are `rf_learn` and `rf_send_raw_at`:
+  keys are not recognized by it. On an older Home Assistant, use `rf_learn` and
+  your own switches and buttons for RF.
+- The **Broadlink integration** can stay: with `feature_broadlink: broadlink` the
+  device answers it like a stock RM4 Pro, and `remote.learn_command` (with
+  `command_type: rf`), `remote.send_command` and the codes you learned before go
+  on working, see [Using the Broadlink integration](broadlink-integration.md).
+  If you would rather do without it, these are the equivalents of this firmware:
 
 | Broadlink integration | This firmware |
 |---|---|
@@ -461,9 +459,10 @@ tap on **Learn a remote** guides through both steps with notifications.
 | `remote.send_command` | `rf_send_raw_at` |
 | Radio frequency platform (transmitter; receiver from 1.5.0) | `RF Transmitter` and `RF Receiver` entities |
 
-There is no direct import of a Broadlink RF packet into `rf_send_raw_at`.
-Previously learned **fixed-code** captures do not necessarily need to be
-relearned: [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) reports successful conversion to raw pulse timings
+There is no direct import of a Broadlink RF packet into `rf_send_raw_at`; the
+Broadlink integration sends it as it is. Without the integration, previously
+learned **fixed-code** captures do not necessarily need to be relearned either:
+[#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10) reports successful conversion to raw pulse timings
 both via HAIR Plucker and by hand for stock-firmware captures of type `0xB1`.
 Supply the original transmit frequency separately; it is not in those packets.
 The manual report describes capture artifacts specific to its samples, not a

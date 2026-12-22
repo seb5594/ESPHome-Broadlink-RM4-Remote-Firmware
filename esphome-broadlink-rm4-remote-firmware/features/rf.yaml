@@ -1,6 +1,7 @@
 # Feature: the 433 MHz radio of a Broadlink with the BL3361 module (RM4 Pro).
-# EXPERIMENTAL: the module answers, frames are received, learning works; sending
-# is not confirmed on a device.
+# EXPERIMENTAL: receiving and sending fixed codes works on an RM4 Pro V2.1.6
+# according to its owners (issue #10), the frequency search and learning have not
+# been confirmed by anybody else yet.
 #
 # The device file includes this file, so there is nothing to add to your own
 # config. It needs ESPHome 2026.10 or newer (the native radio_frequency entity
@@ -35,9 +36,9 @@
 #   - RF Transmitter: the native radio_frequency entity, with which integrations
 #     of Home Assistant send through the radio.
 #   - RF Receiver: the second native radio_frequency entity. It reports what the
-#     radio receives, for the receivers Home Assistant is adding to that platform
-#     (Home Assistant 2026.12). Home Assistant knows an entity as a transmitter
-#     or as a receiver, never as both, hence two entities for the one radio.
+#     radio receives and needs Home Assistant 2026.12. Home Assistant knows an
+#     entity as a transmitter or as a receiver, never as both, hence two entities
+#     for the one radio.
 #   - Received 433 MHz codes as the event `esphome.<name>_rf_received`, one per
 #     transmission, with the raw pulse timings in `code` and the frequency in
 #     `frequency_mhz`.

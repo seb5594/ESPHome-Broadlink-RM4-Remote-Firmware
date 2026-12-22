@@ -13,7 +13,8 @@ from your secrets, and the device brings these entities (names depend on your
 
 An RM4 Pro with the experimental 433 MHz radio has more: the frequency as a
 choice and as a number, a diagnostic **RF Signal Strength** sensor, the native
-**RF Transmitter** and **RF Receiver** entities (the latter is used by Home Assistant once its ESPHome integration supports receivers), the events `esphome.<name>_rf_received` and
+**RF Transmitter** and **RF Receiver** entities (the latter from Home Assistant
+2026.12 on), the events `esphome.<name>_rf_received` and
 `esphome.<name>_rf_learn` and the actions `rf_learn`, `rf_send_raw`,
 `rf_send_raw_at`, `rf_set_frequency` and `rf_scan`. They are described in
 [Using the radio in Home Assistant](rf-home-assistant.md).
@@ -55,8 +56,10 @@ may show up as several signals.
 
 ### Moving codes over from the Broadlink integration
 
-Codes you learned with `remote.learn_command` while the RM4 still ran the
-Broadlink firmware don't have to be learned again. The Broadlink integration
+You can also keep the Broadlink integration and leave everything as it is, see
+[Using the Broadlink integration](broadlink-integration.md). To move to HAIR
+instead, the codes you learned with `remote.learn_command` while the RM4 still ran
+the Broadlink firmware don't have to be learned again. The Broadlink integration
 keeps them in `.storage/broadlink_remote_<mac>_codes`, and HAIR's **Plucker**
 reads these files (read-only) and turns them into HAIR devices that send
 through the RM4's new emitter. The files stay in place when the Broadlink

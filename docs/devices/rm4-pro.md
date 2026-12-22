@@ -18,11 +18,12 @@ experimental part: it is optional, and infrared works without it.
 
 | Feature | State |
 |---|---|
-| IR emitter and receiver | Built from the same layers as the RM4 Mini. All pins are confirmed in the stock firmware, see below. Not yet reported as tested on a device. |
+| IR emitter and receiver | Built from the same layers as the RM4 Mini. All pins are confirmed in the stock firmware, see below. [Reported working](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/9#issuecomment-7895871836) on an RM4_PRO V2.1.6; the `Buffer overflow` seen there with an air conditioner remote is [fixed since 2.0.0](../troubleshooting.md). |
 | Status LED, button | Same as above. Polarity follows the RM4 Mini. |
 | 433 MHz receive | **Experimental.** Raw reception reported on an RM4_PRO V2.1.6 with BL3361-1 and default PA20 polarity ([#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10)). |
 | 433 MHz transmit | **Experimental.** Fixed-code transmission reported on real devices; see the [Home Assistant RF guide](../rf-home-assistant.md). |
-| Temperature/humidity sensor (some models) | Not mapped. |
+| Temperature/humidity (HTS2 cable) | **Experimental**, opt-in with `feature_hts2: hts2`. Confirmed on an RM4_PRO V2.1.6 with an SHTC3, see [HTS2](../hts2.md). |
+| Broadlink integration | **Experimental**, opt-in with `feature_broadlink: broadlink`. Tested against the library of the integration, not yet on a device, see [Using the Broadlink integration](../broadlink-integration.md). |
 
 ## Supported hardware
 
@@ -68,6 +69,7 @@ Which gives:
 | RF data | `PA20` | rf data_pin 20 | yes, feature `rf` |
 | Network pin | `PA15` | rmparam app_network_pin 15 | no, also the RX line of the flashing UART |
 | UART to the radio module | `PA14` / `PA13` | `uart_drv_open` of the stock driver, port 0 | yes, in the `bl3361` component, see [RF module protocol](../rf-protocol.md#how-the-radio-is-wired) |
+| HTS2 cable, SDA / SCL | `PA3` / `PA17` | not in the profile, found in the code of the stock firmware and confirmed with the cable | yes, feature `hts2` (opt-in), see [HTS2](../hts2.md) |
 | Boot mode | `PA0` | | pull high at power-up for download mode |
 
 phdindota's table matches the profile in every pin that is used here. Two
@@ -104,7 +106,7 @@ without owning a 433 MHz device, and [RF module protocol](../rf-protocol.md)
 for how the radio module works and what is still open.
 
 In short: the radio feature
-[`bl3361.yaml`](../../esphome-broadlink-rm4-remote-firmware/features/rf.yaml),
+[`rf.yaml`](../../esphome-broadlink-rm4-remote-firmware/features/rf.yaml),
 which `pro.yaml` includes, talks to the radio over UART0, switches it between
 receive and transmit and passes the raw signal through `PA20`. A received code
 arrives as a Home Assistant event with its pulse timings; `rf_send_raw` sends
@@ -115,9 +117,13 @@ one, and `rf_learn` learns a remote the way the Broadlink app does.
 The existing reports cover specific setups. Reports on other hardware
 revisions, native learning and cases that do not work are welcome:
 
-1. Does the log show `Listening on 433.920 MHz`? If not, what does the line before it say?
-2. Does a key fob or socket remote produce events?
-3. Does `rf_send_raw` switch a 433 MHz socket?
+1. Does `rf_learn` find the frequency of your remote and learn its code? There is
+   a [short test](../rf-home-assistant.md#hardware-test-native-learning) for it.
+2. Does the [Broadlink integration](../broadlink-integration.md) work with
+   `feature_broadlink: broadlink`?
+3. On another board revision: does the log show `Listening on 433.920 MHz`, and
+   does a key fob or socket remote produce events? If not, what does the log say
+   before that line?
 
 Please open an [issue](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues)
 with the log.
