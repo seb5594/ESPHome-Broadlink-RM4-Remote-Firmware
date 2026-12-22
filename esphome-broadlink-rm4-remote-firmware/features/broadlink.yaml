@@ -36,5 +36,5 @@ api:
 broadlink_compat:
   # The name the integration suggests for the device.
   name: ${friendly_name}
-  # Shown as the firmware of the device in the integration: 1.5.1 is 10501.
+  # Shown as the firmware of the device in the integration: 2.0.1 is 20001.
   firmware_version: ${project_version}

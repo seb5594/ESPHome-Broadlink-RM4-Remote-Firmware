@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 - 2026-12-22
+
+Infrared reception is fixed at its root, radio codes go out on time, and the
+device can answer the Broadlink integration of Home Assistant like a stock RM4.
+
+### Before you update
+
+Configs written for 1.3.0 or newer work as they are, and learned codes stay valid.
+One thing changes if something of yours looks at the **raw infrared timings**
+(`on_raw` or `dump: raw` of the receiver, or an integration that reads them):
+pulses are positive and pauses negative now, as everywhere else in ESPHome. Up to
+1.6.0 it was the other way round.
 
 ### Added
 
@@ -9,33 +20,95 @@
   protocol like a stock RM4 Pro (with the radio) or RM4 mini: the device can be
   added to the original integration, codes learned before keep working, and
   `remote.learn_command` learns infrared and, on the RM4 Pro, 433 and 315 MHz
-  codes. The protocol is tested in the CI against `broadlink-async`, the
-  library of the integration; it has not been tried on a device yet. See
+  codes. With the HTS2 cable the integration gets its temperature and humidity
+  too. The protocol is tested in the CI against `broadlink-async`, the library of
+  the integration; it has not been tried on a device yet. See
   [Using the Broadlink integration](docs/broadlink-integration.md).
 - `bl3361.capture()` learns a code on a given frequency without searching
   first, and `add_on_learn_callback()` lets other components follow learning.
 
 ### Fixed
 
+- **An infrared code no longer sets off a flood of `Buffer overflow` and of codes
+  nobody sent.** The clock that times the pulses could step back by a millisecond
+  in the middle of a code. The receiver of ESPHome then reported its whole buffer
+  again and again until the next signal arrived, which is enough to keep Home
+  Assistant from responding. The long codes of air conditioners were hit most
+  often. The receivers use the microsecond timer of the chip now, see
+  [The clock fix](docs/configuration.md#the-clock-fix). ESPHome brings the same fix
+  since 2026.12, this one covers the releases before. Thanks to
+  [Icaro0389](https://github.com/Icaro0389) for the measurements in
+  [#9](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/9) and
+  [#14](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/14)
+  that led to it.
+- **The decoders of ESPHome and Home Assistant recognize infrared codes.** The
+  receiver pulls its line low during a pulse, but was read as if it did the
+  opposite, so pulses and pauses were swapped and no decoder knew a single code.
+  Learning and sending with HAIR worked anyway and gives the same codes as before.
+- **Radio codes go out on time.** Every pulse was timed on its own and a few
+  microseconds too long, which added up over a long code. The pulses follow a
+  schedule now: one that comes late does not move the ones after it.
+- **Long pauses in a radio code cannot reset the device any more.** The watchdog
+  only got its turn between two repeats, but codes learned with the stock firmware
+  can have pauses of more than a second in them, see
+  [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10).
+  It gets it during the pauses now. One call sends for 20 s at most, repeats
+  included.
 - **`rf_set_frequency` and `rf_send_raw_at` tune to the frequency you asked
   for.** Their MHz arrive as a float, and the conversion to kHz cut the digits
   off instead of rounding them: 434.3 MHz became 434.299 MHz, and the module,
   which steps by 100 kHz there, went to 434.2 MHz. 433.05, 433.87 and 315.03 MHz
   ended up 10 kHz too low the same way. The `RF Transmitter` entity and
   `bl3361.send_raw` round now as well.
+- After `bl3361.stop` the module goes back to idle once a code is sent. It was left
+  in transmit mode.
 
 ### Changed
 
+- **The noise of the radio hardly touches the heap any more.** The receiver has no
+  squelch, and sorting its noise out took up to 7000 memory allocations a minute,
+  day and night. Now it is about 40, both measured with simulated noise on a PC.
+  What gets reported is the same as before.
+- **Less in the log.** The radio announces `Listening on ...` at `INFO` only when the
+  frequency changed, the return to receiving after every transmission is logged at
+  `DEBUG`. Lost pulses are reported once a minute, not with every loop.
 - `firmware_url`, `firmware_ref` and `firmware_refresh` are set in
   `common/base.yaml` now instead of `features/rf.yaml`, because the RM4 mini
   loads a component from GitHub too when it answers the Broadlink integration.
   Configs that set them keep working unchanged.
-- **Less in the log after sending.** The radio announces `Listening on ...` at
-  `INFO` only when the frequency changed, the return to receiving after every
-  transmission is logged at `DEBUG`.
 - The `code` of the `rf_received` and `rf_learn` events is built by one function
   of the component (`bl3361::format_code`) instead of two copies of the same
   lambda in `rf.yaml`. The text is the same as before.
+- The host tests stop at every access outside of a buffer and at undefined
+  behaviour, and the CI builds an RM4 Pro with every feature turned on.
+
+### Tested
+
+- The fixes for infrared and the radio were reproduced and checked on a PC, with the
+  receiver of ESPHome and the decoders of Home Assistant, not on a device yet. If
+  something behaves differently on yours, please open an
+  [issue](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues).
+- Home Assistant 2026.12 creates the entity for the `RF Receiver` (checked in the
+  source of 2026.12.3).
+
+## 1.6.0 - 2026-12-21
+
+### Added
+
+- **Temperature and humidity on the RM4 Pro** with the HTS2 cable, contributed and
+  tested on a device by [Icaro0389](https://github.com/Icaro0389) in
+  [#9](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/9).
+  Turn it on with `feature_hts2: hts2`, it needs ESPHome 2026.11.3 or newer. See
+  [HTS2](docs/hts2.md).
+
+### Documentation
+
+- What owners of an RM4 Pro have confirmed on their devices in
+  [#10](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/issues/10):
+  the radio receives, it sends fixed codes to lights and motors, and codes learned
+  with the stock firmware can be converted. A short test for `rf_learn` is
+  described in
+  [Using the radio](docs/rf-home-assistant.md#hardware-test-native-learning).
 
 ## 1.5.1 - 2026-12-20
 
