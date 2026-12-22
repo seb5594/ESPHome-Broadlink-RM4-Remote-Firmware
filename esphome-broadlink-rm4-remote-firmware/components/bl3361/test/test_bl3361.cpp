@@ -16,6 +16,7 @@
 #include "edge_ring.h"
 #include "protocol.h"
 #include "pulse_framer.h"
+#include "pulse_schedule.h"
 #include "radio_config.h"
 
 using namespace esphome::bl3361;
@@ -299,10 +300,45 @@ static void test_format_code() {
   CHECK(format_code({INT32_MIN, INT32_MAX}) == "-2147483648,2147483647");
 }
 
+static void test_pulse_schedule() {
+  // Every edge comes 4 us late: the pin has to be switched and the clock to be
+  // read. A thousand pulses later the code is still only those 4 us behind.
+  uint32_t now = 5000;
+  PulseSchedule schedule(now);
+  for (int i = 0; i < 1000; i++)
+    now = schedule.next(now, 300) + 4;
+  CHECK(now == 5000 + 1000 * 300 + 4);
+
+  // The counter wraps in the middle of a code.
+  PulseSchedule wrapping(0xFFFFFF00u);
+  CHECK(wrapping.next(0xFFFFFF00u, 0x200) == 0x100);
+  CHECK(wrapping.next(0x102, 0x200) == 0x300);
+
+  // Something kept the processor for 700 us. The next pulse keeps its length
+  // instead of being cut short to catch up.
+  PulseSchedule interrupted(0);
+  CHECK(interrupted.next(0, 300) == 300);
+  CHECK(interrupted.next(1000, 300) == 1300);
+  CHECK(interrupted.next(1302, 300) == 1600);
+}
+
+static void test_airtime() {
+  const std::vector<int32_t> code = {300, -300, 600, -9000};
+  CHECK(airtime_us(code, 1, 10000) == 10200);
+  CHECK(airtime_us(code, 3, 10000) == 3 * 10200 + 2 * 10000);
+  CHECK(airtime_us(code, 0, 10000) == 0);
+  CHECK(airtime_us(std::vector<int32_t>{}, 5, 0) == 0);
+  // Far more than 32 bits can hold.
+  const std::vector<int32_t> absurd(2048, INT32_MIN);
+  CHECK(airtime_us(absurd, 30, 0) == 2048ull * 30 * 2147483648ull);
+}
+
 int main() {
   test_frames();
   test_khz_from_hz();
   test_format_code();
+  test_pulse_schedule();
+  test_airtime();
   test_format_bytes();
   test_decoder();
   test_decoder_accepts_cut_replies();
