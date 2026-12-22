@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <span>
 #include <vector>
 
 namespace esphome::bl3361 {
@@ -12,37 +13,50 @@ namespace esphome::bl3361 {
 // as long as a key is held, noise never repeats. The stock firmware learns a
 // code the same way: it collects frames and only trusts one that comes back.
 
+/// Signed pulse durations that belong to somebody else, usually a part of a
+/// received frame. Looking at them this way copies nothing.
+using Pulses = std::span<const int32_t>;
+
 /// Number of pulses of `frame` that belong to the signal. The last pulse is
 /// the pause that ended the frame (or the marker for a pause that was longer
 /// than the receiver waited), it differs from frame to frame.
-inline size_t signal_size(const std::vector<int32_t> &frame) { return frame.empty() ? 0 : frame.size() - 1; }
+inline size_t signal_size(Pulses frame) { return frame.empty() ? 0 : frame.size() - 1; }
 
 /// Cuts a received frame into the single transmissions it contains.
 ///
 /// A remote that is held repeats its code with a pause of a few milliseconds in
 /// between. That pause is shorter than the time that ends a frame, so one frame
 /// can hold the same code many times in a row (up to the limit of the framer,
-/// 512 pulses). Every space of at least `min_gap_us` ends a piece, and the space
-/// stays the last entry of its piece, like the pause at the end of a frame. What
-/// follows the last such space is not a complete transmission and is dropped.
-inline std::vector<std::vector<int32_t>> split_burst(const std::vector<int32_t> &frame, uint32_t min_gap_us = 4000) {
-  std::vector<std::vector<int32_t>> pieces;
-  std::vector<int32_t> current;
-  for (int32_t pulse : frame) {
-    current.push_back(pulse);
-    if (pulse < 0 && static_cast<uint32_t>(-static_cast<int64_t>(pulse)) >= min_gap_us) {
-      pieces.push_back(std::move(current));
-      current.clear();
+/// 512 pulses). Every space of at least `min_gap_us` ends a transmission, and the
+/// space stays its last entry, like the pause at the end of a frame. What follows
+/// the last such space is not a complete transmission and is left out.
+class BurstSplitter {
+ public:
+  explicit BurstSplitter(Pulses frame, uint32_t min_gap_us = 4000) : rest_(frame), min_gap_us_(min_gap_us) {}
+
+  /// The next transmission, a part of the frame. Empty when there is none left.
+  Pulses next() {
+    for (size_t i = 0; i < this->rest_.size(); i++) {
+      const int32_t pulse = this->rest_[i];
+      if (pulse < 0 && static_cast<uint32_t>(-static_cast<int64_t>(pulse)) >= this->min_gap_us_) {
+        const Pulses transmission = this->rest_.first(i + 1);
+        this->rest_ = this->rest_.subspan(i + 1);
+        return transmission;
+      }
     }
+    this->rest_ = {};
+    return {};
   }
-  return pieces;
-}
+
+ protected:
+  Pulses rest_;
+  uint32_t min_gap_us_;
+};
 
 /// True if two frames are the same signal: equally many pulses, and every pulse
 /// within `tolerance_percent` of its counterpart (but never stricter than
 /// `slack_us`, because short pulses jitter by a fixed amount).
-inline bool frames_match(const std::vector<int32_t> &a, const std::vector<int32_t> &b, uint32_t tolerance_percent = 25,
-                         uint32_t slack_us = 120) {
+inline bool frames_match(Pulses a, Pulses b, uint32_t tolerance_percent = 25, uint32_t slack_us = 120) {
   const size_t size = signal_size(a);
   if (size == 0 || size != signal_size(b))
     return false;
@@ -67,47 +81,45 @@ class FrameCollector {
   explicit FrameCollector(size_t needed = 2, size_t max_frames = 12, size_t min_pulses = 12)
       : needed_(needed), max_frames_(max_frames), min_pulses_(min_pulses) {}
 
+  /// Forgets all frames and gives their memory back.
   void reset() {
     this->frames_.clear();
     this->matches_ = 0;
+    this->best_ = 0;
   }
 
   /// Adds a frame. Returns true once some signal has been seen `needed` times.
-  bool push(const std::vector<int32_t> &frame) {
+  bool push(Pulses frame) {
     if (signal_size(frame) < this->min_pulses_)
       return false;
     if (this->frames_.size() >= this->max_frames_)
       this->frames_.erase(this->frames_.begin());  // old noise makes room, repeats stay recent
-    this->frames_.push_back(frame);
+    this->frames_.emplace_back(frame.begin(), frame.end());
 
+    // How often the signal came back in total, the newest frame included. The
+    // earliest match is the first transmission.
     const std::vector<int32_t> &newest = this->frames_.back();
-    size_t count = 1;
-    size_t best = this->frames_.size() - 1;
-    for (size_t i = 0; i + 1 < this->frames_.size(); i++) {
-      if (frames_match(this->frames_[i], newest)) {
-        count++;
-        best = i;  // the earliest match is the first transmission
-        break;
-      }
+    size_t matches = 0;
+    size_t earliest = 0;
+    for (size_t i = 0; i < this->frames_.size(); i++) {
+      if (!frames_match(this->frames_[i], newest))
+        continue;
+      if (matches++ == 0)
+        earliest = i;
     }
-    if (count < 2)
+    if (matches < 2)
       return false;
-    // Count how often the signal came back in total.
-    size_t total = 0;
-    for (const auto &candidate : this->frames_) {
-      if (frames_match(candidate, newest))
-        total++;
-    }
-    this->matches_ = total;
-    this->best_ = best;
-    return total >= this->needed_;
+    this->matches_ = matches;
+    this->best_ = earliest;
+    return matches >= this->needed_;
   }
 
-  /// Adds a received frame that may hold several transmissions, see split_burst().
+  /// Adds a received frame that may hold several transmissions, see BurstSplitter.
   /// Returns true once some signal has been seen `needed` times.
-  bool push_burst(const std::vector<int32_t> &frame, uint32_t min_gap_us = 4000) {
-    for (const auto &piece : split_burst(frame, min_gap_us)) {
-      if (this->push(piece))
+  bool push_burst(Pulses frame, uint32_t min_gap_us = 4000) {
+    BurstSplitter burst(frame, min_gap_us);
+    for (Pulses transmission = burst.next(); !transmission.empty(); transmission = burst.next()) {
+      if (this->push(transmission))
         return true;
     }
     return false;

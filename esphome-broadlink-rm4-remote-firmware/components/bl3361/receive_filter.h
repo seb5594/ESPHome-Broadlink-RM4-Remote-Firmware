@@ -10,7 +10,7 @@
 // signal: a long preamble without any pause, then the code, its repeats, and
 // the same again in the next frame. This filter
 //   - cuts every frame into the single transmissions at the pauses
-//     (split_burst() in frame_match.h),
+//     (BurstSplitter in frame_match.h),
 //   - drops the piece in front of the first pause of a frame that continues
 //     the one before, because it starts in the middle of a signal,
 //   - drops what comes after the last pause of a frame, which is no complete
@@ -24,6 +24,10 @@
 //     (`max_rate`), so a noisy spot cannot flood Home Assistant with events.
 //
 // Learning does not use it, that has its own logic for the repeats.
+//
+// Noise arrives without a break for as long as the device runs. The filter looks
+// at the pieces where they are, inside the frame, and only copies what it has to
+// remember into memory it keeps. So noise does not wear out the heap.
 //
 // Like protocol.h it has no dependency on ESPHome and is tested on a PC.
 
@@ -47,6 +51,11 @@ class ReceiveFilter {
         repeat_timeout_ms_(repeat_timeout_ms),
         min_gap_us_(min_gap_us) {}
 
+  /// Pieces with fewer pulses than this are noise.
+  void set_min_pulses(size_t min_pulses) { this->min_pulses_ = min_pulses; }
+  /// How long the same transmission is taken as a repeat, 0 passes every one.
+  void set_repeat_timeout(uint32_t repeat_timeout_ms) { this->repeat_timeout_ms_ = repeat_timeout_ms; }
+
   /// How often a transmission has to arrive within `window_ms` before it is
   /// handed out. 1 hands out everything at the first sight.
   void set_confirm(uint8_t count, uint32_t window_ms) {
@@ -63,14 +72,14 @@ class ReceiveFilter {
 
   /// Feeds one frame, `now_ms` is the time it arrived. Returns the
   /// transmissions to publish, oldest first.
-  std::vector<std::vector<int32_t>> push(const std::vector<int32_t> &frame, uint32_t now_ms) {
-    std::vector<std::vector<int32_t>> pieces = split_burst(frame, this->min_gap_us_);
-    if (this->continues_ && !pieces.empty())
-      pieces.erase(pieces.begin());
+  std::vector<std::vector<int32_t>> push(Pulses frame, uint32_t now_ms) {
+    BurstSplitter burst(frame, this->min_gap_us_);
+    if (this->continues_)
+      burst.next();  // the end of a transmission that began in the frame before
     this->continues_ = frame.size() >= this->frame_limit_;
 
     std::vector<std::vector<int32_t>> out;
-    for (auto &piece : pieces) {
+    for (Pulses piece = burst.next(); !piece.empty(); piece = burst.next()) {
       if (piece.size() < this->min_pulses_)
         continue;
       if (this->is_repeat_(piece, now_ms)) {
@@ -83,14 +92,14 @@ class ReceiveFilter {
       }
       // Counts as handled even when the rate limit drops it, so the repeats of
       // a dropped transmission do not come through one after another.
-      this->last_ = piece;
+      this->last_.assign(piece.begin(), piece.end());
       this->last_ms_ = now_ms;
       this->has_last_ = true;
       if (!this->take_token_(now_ms)) {
         this->rate_limited_++;
         continue;
       }
-      out.push_back(std::move(piece));
+      out.emplace_back(piece.begin(), piece.end());
     }
     return out;
   }
@@ -103,6 +112,10 @@ class ReceiveFilter {
     for (auto &candidate : this->candidates_)
       candidate.count = 0;
   }
+
+  uint8_t confirm() const { return this->confirm_; }
+  uint32_t confirm_window_ms() const { return this->confirm_window_ms_; }
+  uint32_t max_rate() const { return this->max_rate_; }
 
   /// Transmissions that were seen only once and therefore not handed out.
   uint32_t unconfirmed() const { return this->unconfirmed_; }
@@ -121,7 +134,7 @@ class ReceiveFilter {
     uint8_t count{0};
   };
 
-  bool is_repeat_(const std::vector<int32_t> &piece, uint32_t now_ms) const {
+  bool is_repeat_(Pulses piece, uint32_t now_ms) const {
     if (this->repeat_timeout_ms_ == 0 || !this->has_last_)
       return false;
     if (static_cast<uint32_t>(now_ms - this->last_ms_) > this->repeat_timeout_ms_)
@@ -130,7 +143,7 @@ class ReceiveFilter {
   }
 
   /// Notes the piece and tells whether it has now been seen often enough.
-  bool is_confirmed_(const std::vector<int32_t> &piece, uint32_t now_ms) {
+  bool is_confirmed_(Pulses piece, uint32_t now_ms) {
     if (this->confirm_ <= 1)
       return true;
     Candidate *slot = nullptr;
@@ -153,7 +166,7 @@ class ReceiveFilter {
         slot_age = rank;
       }
     }
-    slot->code = piece;
+    slot->code.assign(piece.begin(), piece.end());
     slot->seen_ms = now_ms;
     slot->count = 1;
     return false;
