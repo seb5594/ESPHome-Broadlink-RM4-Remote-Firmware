@@ -42,8 +42,9 @@ class HostServer:
     def __init__(self) -> None:
         self.binary = pathlib.Path(tempfile.mkdtemp()) / "host_server"
         subprocess.run(
-            ["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror", f"-I{HERE.parent}",
-             str(HERE / "host_server.cpp"), "-o", str(self.binary)],
+            ["g++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+             "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+             f"-I{HERE.parent}", str(HERE / "host_server.cpp"), "-o", str(self.binary)],
             check=True,
         )
         self.process = subprocess.Popen(
