@@ -16,6 +16,9 @@ remote_receiver:
   - id: ir_rx
     pin:
       number: ${pin_ir_rx}
+      # The receiver pulls the line low while it sees a pulse. Read the other way
+      # round, pulses and pauses would be swapped and no decoder would know them.
+      inverted: true
     # Ignores short flashes of ambient light (sun, some lamps) that are no IR code.
     filter: 200us
     idle: ${ir_receiver_idle}
