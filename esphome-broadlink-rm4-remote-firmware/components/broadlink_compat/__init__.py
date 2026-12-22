@@ -10,17 +10,25 @@ it, learn codes with `remote.learn_command` and send them with
       product_id: 0x6026         # optional, picked from the hardware
 
 The infrared transmitter and receiver are found by themselves when there is one
-of each, as on every RM4. The radio is used when the config has a `bl3361`.
+of each, as on every RM4. The radio is used when the config has a `bl3361`, the
+temperature and humidity of the HTS2 cable when it has an `hts2`.
 """
 
 import esphome.codegen as cg
-from esphome.components import remote_receiver, remote_transmitter, sensor
+from esphome.components import remote_receiver, remote_transmitter, sensor, socket
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_NAME
+from esphome.const import (
+    CONF_HUMIDITY,
+    CONF_ID,
+    CONF_NAME,
+    CONF_PLATFORM,
+    CONF_TEMPERATURE,
+)
 from esphome.core import CORE
 
 CODEOWNERS = ["@seb5594"]
 DEPENDENCIES = ["remote_transmitter", "remote_receiver", "wifi"]
+AUTO_LOAD = ["socket"]
 
 CONF_PRODUCT_ID = "product_id"
 CONF_FIRMWARE_VERSION = "firmware_version"
@@ -68,14 +76,24 @@ CONFIG_SCHEMA = cv.All(
                 remote_receiver.RemoteReceiverComponent
             ),
             # Temperature and humidity for the sensors the integration creates
-            # for the HTS2 cable. Without them it reads 0 and creates none.
+            # for the HTS2 cable, by default those of the cable. Without any the
+            # integration reads 0 and creates none.
             cv.Optional(CONF_TEMPERATURE_SENSOR): cv.use_id(sensor.Sensor),
             cv.Optional(CONF_HUMIDITY_SENSOR): cv.use_id(sensor.Sensor),
         }
     ).extend(cv.COMPONENT_SCHEMA),
     # The socket goes straight to lwIP, as found on the chip of every RM4.
     cv.only_on(["rtl87xx"]),
+    socket.consume_sockets(1, "broadlink_compat", socket.SocketType.UDP),
 )
+
+
+def hts2_sensor_id(measurement):
+    """The ID of a sensor of the HTS2 cable, None without the cable."""
+    for entry in CORE.config.get("sensor", []):
+        if entry[CONF_PLATFORM] == "hts2":
+            return entry[measurement][CONF_ID]
+    return None
 
 
 async def to_code(config):
@@ -98,7 +116,7 @@ async def to_code(config):
     name = config.get(CONF_NAME) or CORE.friendly_name or CORE.name
     cg.add(var.set_device_name(name))
 
-    if CONF_TEMPERATURE_SENSOR in config:
-        cg.add(var.set_temperature_sensor(await cg.get_variable(config[CONF_TEMPERATURE_SENSOR])))
-    if CONF_HUMIDITY_SENSOR in config:
-        cg.add(var.set_humidity_sensor(await cg.get_variable(config[CONF_HUMIDITY_SENSOR])))
+    if temperature := config.get(CONF_TEMPERATURE_SENSOR) or hts2_sensor_id(CONF_TEMPERATURE):
+        cg.add(var.set_temperature_sensor(await cg.get_variable(temperature)))
+    if humidity := config.get(CONF_HUMIDITY_SENSOR) or hts2_sensor_id(CONF_HUMIDITY):
+        cg.add(var.set_humidity_sensor(await cg.get_variable(humidity)))

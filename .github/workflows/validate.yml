@@ -104,7 +104,8 @@ jobs:
               {"name":"ci-rm4-pro-hts2","config":".github/tests/ci-rm4-pro-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
               {"name":"ci-rm4-pro-ir-hts2","config":".github/tests/ci-rm4-pro-ir-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
               {"name":"ci-rm4-mini-broadlink","config":".github/tests/ci-rm4-mini-broadlink.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"],"ends_only":true},
-              {"name":"ci-rm4-pro-broadlink","config":".github/tests/ci-rm4-pro-broadlink.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"],"ends_only":true}
+              {"name":"ci-rm4-pro-broadlink","config":".github/tests/ci-rm4-pro-broadlink.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"],"ends_only":true},
+              {"name":"ci-rm4-pro-all","config":".github/tests/ci-rm4-pro-all.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"],"ends_only":true}
             ]
 
   esphome:

@@ -5,9 +5,6 @@ esphome:
   min_version: 2026.11.3
 
 substitutions:
-  firmware_url: https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware
-  firmware_ref: main
-  firmware_refresh: 1d
   hts2_update_interval: 60s
 
 external_components:

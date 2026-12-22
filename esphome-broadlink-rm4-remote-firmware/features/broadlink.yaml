@@ -28,6 +28,11 @@ external_components:
     components: [broadlink_compat]
     refresh: ${firmware_refresh}
 
+# Without this ESPHome restarts the device every 15 minutes as long as no ESPHome
+# integration is connected, and with the Broadlink integration none is needed.
+api:
+  reboot_timeout: 0s
+
 broadlink_compat:
   # The name the integration suggests for the device.
   name: ${friendly_name}
