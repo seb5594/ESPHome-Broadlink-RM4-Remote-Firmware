@@ -11,8 +11,9 @@ before that nothing is forgotten.
    [`common/base.yaml`](../esphome-broadlink-rm4-remote-firmware/common/base.yaml)
    (the device shows it in Home Assistant) and write a section `## X.Y.Z - <date>`
    at the top of the changelog.
-2. Merge to `main` and wait until the **Validate** workflow is green on that commit.
-3. Release, in one of two ways:
+2. Merge to `main`. That starts the **Validate** workflow on the commit.
+3. Release, in one of two ways. This can be done right away, the release waits until
+   Validate is through:
    - **In the browser:** *Actions → Release → Run workflow*, on `main`, with the
      version (`1.3.0`). The workflow creates the tag on the current head of `main`.
    - **With a tag:** `git tag v1.3.0 && git push origin v1.3.0`. The commit has to
@@ -53,7 +54,7 @@ It stops with a message, and publishes nothing, if
 - the changelog has no section for the version, or it is empty,
 - the tag or a release of that version exists already, or the tagged commit is not
   on `main`,
-- there is no successful **Validate** run for the commit.
+- **Validate** did not pass on the commit, or is not through after 30 minutes.
 
 Then it publishes the release with the notes from the changelog and marks it as the
 latest one. Users who pull the package with `ref: v1.3.0` get exactly this state.
