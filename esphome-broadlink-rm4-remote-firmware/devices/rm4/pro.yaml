@@ -53,6 +53,10 @@ substitutions:
   # `none` includes features/none.yaml, which is empty, for an infrared-only
   # device.
   feature_rf: rf
+  # Whether the device also answers the Broadlink integration of Home Assistant
+  # like a stock RM4: `broadlink` includes features/broadlink.yaml, `none`
+  # leaves it out.
+  feature_broadlink: none
 
   # Optional HTS2 temperature/humidity cable on this board (experimental).
   feature_hts2: none
@@ -75,6 +79,7 @@ packages:
   ir: !include ../../features/ir.yaml
   rf: !include ../../features/${feature_rf}.yaml
   hts2: !include ../../features/${feature_hts2}.yaml
+  broadlink: !include ../../features/${feature_broadlink}.yaml
 
 esphome:
   name: ${name}

@@ -447,26 +447,37 @@ static void test_receive_filter_limits_the_rate() {
   CHECK(published == 10);
 }
 
-static void test_split_burst() {
+static std::vector<Pulses> split(Pulses frame) {
+  std::vector<Pulses> pieces;
+  BurstSplitter burst(frame);
+  for (Pulses piece = burst.next(); !piece.empty(); piece = burst.next())
+    pieces.push_back(piece);
+  return pieces;
+}
+
+static void test_burst_splitter() {
   // Three repetitions glued together, as the receiver delivers them.
   std::vector<int32_t> burst;
   for (const auto &piece : {real_code(-9827, 0), real_code(-10093, 6), real_code(-10045, -5)})
     burst.insert(burst.end(), piece.begin(), piece.end());
-  const auto pieces = split_burst(burst);
+  const auto pieces = split(burst);
   CHECK(pieces.size() == 3);
   for (const auto &piece : pieces)
     CHECK(piece.back() <= -9000);
+  // Nothing is copied: the pieces are parts of the frame, one behind the other.
+  CHECK(pieces[0].data() == burst.data());
+  CHECK(pieces[2].data() + pieces[2].size() == burst.data() + burst.size());
 
   // A trailing repetition that never got its pause is not a complete signal.
   auto cut = burst;
   cut.insert(cut.end(), {+287, -300, +294});
-  CHECK(split_burst(cut).size() == 3);
+  CHECK(split(cut).size() == 3);
 
   // No long pause: one piece at most, none if the frame ends on a mark.
-  CHECK(split_burst(std::vector<int32_t>{+300, -300, +300}).empty());
+  CHECK(split(std::vector<int32_t>{+300, -300, +300}).empty());
   // A pause of exactly the limit counts, one microsecond less does not.
-  CHECK(split_burst(std::vector<int32_t>{+300, -4000}).size() == 1);
-  CHECK(split_burst(std::vector<int32_t>{+300, -3999}).empty());
+  CHECK(split(std::vector<int32_t>{+300, -4000}).size() == 1);
+  CHECK(split(std::vector<int32_t>{+300, -3999}).empty());
 }
 
 static void test_collector_learns_from_a_burst() {
@@ -557,7 +568,7 @@ int main() {
   test_frame_matching();
   test_collector();
   test_collector_ignores_tiny_signals();
-  test_split_burst();
+  test_burst_splitter();
   test_receive_filter_gives_one_event_per_transmission();
   test_receive_filter_drops_what_is_not_a_transmission();
   test_receive_filter_swallows_repeats();

@@ -8,11 +8,20 @@
 
 substitutions:
   # Shown in the device info in Home Assistant, see `esphome.project`.
-  project_version: "1.6.0"
+  project_version: "2.0.0"
   # ESPHome has no field for the author or the address of a project, so they are
   # kept here and show up as the comment of the device in the ESPHome dashboard.
   project_author: "seb5594 (Sebastian Schmidt) <seb5594@users.noreply.github.com>"
   project_url: https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware
+
+  # Where the external components of the features are loaded from. Keep both in
+  # step with the package reference of your device config.
+  firmware_url: https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware
+  firmware_ref: main
+  # How long ESPHome keeps its copy of the components before it asks GitHub
+  # again. Set it to `always` after an update if the dashboard still reports a
+  # platform as not found: the copy it kept is from an older release.
+  firmware_refresh: 1d
 
 esphome:
   comment: "Broadlink firmware by ${project_author}, ${project_url}"

@@ -89,7 +89,7 @@ bool RadioFrequencyEntity::control(const radio_frequency::RadioFrequencyCall &ca
     }
   }
 
-  const uint32_t frequency_khz = call.get_frequency().has_value() ? *call.get_frequency() / 1000 : 0;
+  const uint32_t frequency_khz = call.get_frequency().has_value() ? khz_from_hz(*call.get_frequency()) : 0;
   const uint32_t gap_us = timings.back() < 0 ? 0 : DEFAULT_REPEAT_GAP_US;
   const bool sent = this->parent_->send_raw(timings, call.get_repeat_count(), gap_us, frequency_khz);
 

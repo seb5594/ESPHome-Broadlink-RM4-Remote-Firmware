@@ -47,7 +47,9 @@ template<typename... Ts> class SetFrequencyAction : public Action<Ts...>, public
  public:
   TEMPLATABLE_VALUE(uint32_t, frequency_hz)
 
-  void play(const Ts &...x) override { this->parent_->set_frequency(this->frequency_hz_.value(x...) / 1000); }
+  void play(const Ts &...x) override {
+    this->parent_->set_frequency(khz_from_hz(this->frequency_hz_.value(x...)));
+  }
 };
 
 template<typename... Ts> class SendRawAction : public Action<Ts...>, public Parented<BL3361Component> {
@@ -66,12 +68,12 @@ template<typename... Ts> class SendRawAction : public Action<Ts...>, public Pare
   }
 
   void play(const Ts &...x) override {
+    const uint32_t frequency_khz = khz_from_hz(this->frequency_hz_.value(x...));
     if (this->has_static_code_) {
-      this->parent_->send_raw(this->code_static_, this->repeat_.value(x...), this->gap_us_.value(x...),
-                              this->frequency_hz_.value(x...) / 1000);
+      this->parent_->send_raw(this->code_static_, this->repeat_.value(x...), this->gap_us_.value(x...), frequency_khz);
     } else {
       this->parent_->send_raw(this->code_func_(x...), this->repeat_.value(x...), this->gap_us_.value(x...),
-                              this->frequency_hz_.value(x...) / 1000);
+                              frequency_khz);
     }
   }
 

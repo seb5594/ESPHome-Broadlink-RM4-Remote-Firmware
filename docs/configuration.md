@@ -10,9 +10,11 @@ it has, everything else comes from the parts below it:
 | Model | [`devices/rm4/mini.yaml`](../esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml), [`pro.yaml`](../esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml) | One file per Broadlink model: identity, pin map and the list of features. Used as a package and never edited by you. |
 | Feature `ir` | [`features/ir.yaml`](../esphome-broadlink-rm4-remote-firmware/features/ir.yaml) | IR receiver, IR transmitter and the Home Assistant `infrared` entities. |
 | Feature `rf` (RM4 Pro, experimental) | [`features/rf.yaml`](../esphome-broadlink-rm4-remote-firmware/features/rf.yaml) | The [`bl3361` component](../esphome-broadlink-rm4-remote-firmware/components/bl3361), its entities, the native `radio_frequency` entity and the actions. `features/none.yaml` stands in for a feature that is switched off. |
+| Feature `hts2` (RM4 Pro, experimental) | [`features/hts2.yaml`](../esphome-broadlink-rm4-remote-firmware/features/hts2.yaml) | Temperature and humidity of the HTS2 cable. Off by default. |
+| Feature `broadlink` (experimental) | [`features/broadlink.yaml`](../esphome-broadlink-rm4-remote-firmware/features/broadlink.yaml) | Answers the Broadlink integration of Home Assistant like a stock RM4. Off by default. |
 | Feature `controls` | [`features/controls.yaml`](../esphome-broadlink-rm4-remote-firmware/features/controls.yaml) | Status LED and physical button. |
 | Base | [`common/base.yaml`](../esphome-broadlink-rm4-remote-firmware/common/base.yaml) | API, OTA, fallback hotspot, captive portal. |
-| Chip | [`common/rtl8720c.yaml`](../esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml) | Chip specifics: board, logger, the [receiver fix](#the-receiver-fix). |
+| Chip | [`common/rtl8720c.yaml`](../esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml) | Chip specifics: board, logger, the [receiver fix](#the-receiver-fix) and the [clock fix](#the-clock-fix). |
 
 That keeps your own file at a few lines, and fixes in this repository reach
 your device with the next build. `refresh: 1d` makes ESPHome check for a new
@@ -65,6 +67,12 @@ On the verified RM4 Pro V2.1.6, `feature_hts2: hts2` enables the
 [HTS2 cable driver](hts2.md). It defaults to `none`, is independent of the
 RF feature, and adds temperature and humidity sensors.
 
+## Optional Broadlink feature
+
+`feature_broadlink: broadlink` lets every model answer the original Broadlink
+integration of Home Assistant, next to ESPHome or instead of it. It defaults to
+`none`. See [Using the Broadlink integration](broadlink-integration.md).
+
 ## Chip layer
 
 ### `esphome`
@@ -74,14 +82,16 @@ esphome:
   min_version: 2026.9.0
   build_flags:
     - -Wl,--wrap=digitalRead
+    - -Wl,--wrap=micros
   includes:
     - irq_read.c
+    - micros.c
 ```
 
 `min_version` stops the build on ESPHome releases older than 2026.9.0, the
 ones whose transmitter crashes this chip. `build_flags` and `includes` add the
-receiver fix described below. The path is resolved next to the package file, so
-this also works when the package comes straight from GitHub.
+two fixes for receiving described below. The paths are resolved next to the
+package file, so this also works when the package comes straight from GitHub.
 
 ### The receiver fix
 
@@ -111,6 +121,29 @@ fix inside this firmware and works from a GitHub package. The CI of this
 repository compiles the firmware and checks in the binary that the receiver
 path really calls the wrapper.
 
+ESPHome 2026.11 and newer read such a pin the right way themselves. The wrapper
+is for the releases before and does no harm on the newer ones.
+
+### The clock fix
+
+The receivers take the time of every edge with `micros()`, inside the interrupt
+of the pin. LibreTiny puts that time together from the count of milliseconds and
+a timer that runs within the millisecond. The count is kept by the interrupt with
+the lowest priority, which has to wait while an edge is handled. An edge right at
+the end of a millisecond therefore reads the timer of the new one with the count
+of the old one, and is 1000 µs too early.
+
+For `remote_receiver` a single step back is enough to miss the end of a code. It
+then hands out its whole buffer again and again until the next signal arrives:
+the log fills up with `Buffer overflow`, and Home Assistant with codes nobody
+sent. Long codes, like those of air conditioners, are hit most often because they
+have the most edges. The radio of the RM4 Pro only gets a damaged pulse out of it.
+
+[`micros.c`](../esphome-broadlink-rm4-remote-firmware/common/micros.c) replaces
+`micros()` the same way as above (`-Wl,--wrap=micros`) with the microsecond timer
+of the chip, which runs on its own and needs no interrupt. ESPHome does the same
+since 2026.12, and its version is used there.
+
 ### `rtl87xx`
 
 ```yaml
@@ -118,16 +151,17 @@ rtl87xx:
   board: generic-rtl8720cf-2mb-992k
   family: rtl8720c
   framework:
-    version: latest
+    version: 1.14.0
+    source: https://github.com/seb5594/libretiny.git#feat/rtl87xx-real-mac
 ```
 
 The RTL8720CF runs ESPHome through LibreTiny. The board
 `generic-rtl8720cf-2mb-992k` matches the 2 MB flash layout of the BL3357-P
 module. `family` is implied by the board; it stays in the file because
 ESPHome then refuses a wrong board instead of building something that does
-not boot. `version: latest` picks the newest LibreTiny release that ships with
-the installed ESPHome version (v1.13.0 in ESPHome 2026.9), not a development
-snapshot.
+not boot. The framework is LibreTiny 1.14.0 with one addition, the
+[real MAC address](#same-mac-address-on-several-devices) of the device. It comes
+from a fork until a release of LibreTiny contains it.
 
 ### `logger`
 
@@ -202,10 +236,14 @@ remote_receiver:
   - id: ir_rx
     pin:
       number: ${pin_ir_rx}
+      inverted: true
     filter: 200us
     idle: ${ir_receiver_idle}
 ```
 
+- `inverted: true` because the receiver pulls the line low while it sees a pulse.
+  Without it pulses and pauses are swapped, and the decoders of ESPHome and
+  Home Assistant do not recognize a single code.
 - `filter: 200us` drops pulses shorter than 200 µs. Ambient light (sun, some
   lamps) causes such short flashes; without the filter they end up as garbage
   codes.
@@ -216,9 +254,9 @@ remote_receiver:
 - `buffer_size` is not set on purpose. ESPHome's default holds 1000 pulses,
   enough for the longest air conditioner codes. A fixed value would mean
   different things depending on the ESPHome version: from ESPHome 2026.10 on
-  (in beta at the time of writing) it counts bytes, 4 per pulse; before that it
-  counted pulses. The `buffer_size: 2048` found in older configs therefore
-  shrinks from 2048 to 512 pulses on new releases.
+  it counts bytes, 4 per pulse; before that it counted pulses. The
+  `buffer_size: 2048` found in older configs therefore shrinks from 2048 to 512
+  pulses on new releases.
 - `dump: raw` (commented out) prints every received code to the log.
 
 ### `remote_transmitter`

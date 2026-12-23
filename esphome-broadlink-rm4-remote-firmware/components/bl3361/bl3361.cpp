@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include "esphome/core/application.h"
@@ -63,10 +64,10 @@ void BL3361Component::dump_config() {
                 this->plan_.channels,
                 this->mode_ == Mode::RX ? "receiving" : (this->mode_ == Mode::TX ? "transmitting" : "not started"),
                 this->settle_ms_);
-  ESP_LOGCONFIG(TAG,
-                "  Reported: after %u sightings within %" PRIu32 " ms, at most %" PRIu32 " per second%s",
-                (unsigned) this->confirm_count_, this->confirm_window_ms_, this->max_rate_,
-                this->max_rate_ == 0 ? " (no limit)" : "");
+  const uint32_t max_rate = this->receive_filter_.max_rate();
+  ESP_LOGCONFIG(TAG, "  Reported: after %u sightings within %" PRIu32 " ms, at most %" PRIu32 " per second%s",
+                (unsigned) this->receive_filter_.confirm(), this->receive_filter_.confirm_window_ms(), max_rate,
+                max_rate == 0 ? " (no limit)" : "");
   LOG_PIN("  Data pin: ", this->data_pin_);
   if (this->has_frequency_entity_())
     ESP_LOGCONFIG(TAG, "  Frequency entities: select %s, number %s, last frequency kept %s",
@@ -101,12 +102,12 @@ void BL3361Component::loop() {
     return;
 
   this->process_edges_();
-  this->report_filtered_(now);
+  this->report_losses_(now);
 
   if (this->task_ == Task::LEARN_CAPTURE && static_cast<int32_t>(now - this->capture_deadline_ms_) >= 0) {
-    this->task_ = Task::NONE;
+    this->end_task_();
     ESP_LOGW(TAG, "No signal that repeats within %u s. Press the key several times, closer to the module.",
-             (unsigned) (LEARN_CAPTURE_TIMEOUT_MS / 1000));
+             (unsigned) (this->capture_timeout_ms_ / 1000));
     this->fire_learn_("timeout", this->plan_.frequency_khz(), 0, {});
   }
 
@@ -138,8 +139,7 @@ bool BL3361Component::start_receive() {
 }
 
 void BL3361Component::stop() {
-  this->task_ = Task::NONE;
-  this->sweep_.cancel();
+  this->end_task_();
   this->wanted_rx_ = false;
   this->data_pin_->detach_interrupt();
   this->data_pin_->pin_mode(gpio::FLAG_INPUT);
@@ -180,6 +180,22 @@ void BL3361Component::show_frequency_() {
     this->frequency_number_->show(this->plan_.frequency_khz());
 }
 
+/// Waits until `end_us`, a time of micros().
+static void wait_until(uint32_t end_us) {
+  // delay(1) ends with the next tick, which leaves at least one more in case another
+  // task holds on to the processor a bit longer. Tasks that rank above the main loop,
+  // like TCP/IP, would interrupt a busy wait just the same.
+  constexpr int32_t SHARE_ABOVE_US = 2000;
+  const auto remaining_us = [end_us]() { return static_cast<int32_t>(end_us - micros()); };
+  // A long pause is time for the Wi-Fi driver, which waits while the pulses are sent.
+  while (remaining_us() > SHARE_ABOVE_US) {
+    App.feed_wdt();
+    delay(1);
+  }
+  while (remaining_us() > 0) {
+  }
+}
+
 bool BL3361Component::send_raw(const std::vector<int32_t> &code, uint32_t repeat, uint32_t gap_us,
                                uint32_t frequency_khz) {
   if (this->task_ != Task::NONE) {
@@ -191,7 +207,13 @@ bool BL3361Component::send_raw(const std::vector<int32_t> &code, uint32_t repeat
              (unsigned) MAX_SEND_PULSES);
     return false;
   }
-  repeat = std::min<uint32_t>(std::max<uint32_t>(repeat, 1), MAX_SEND_REPEAT);
+  repeat = std::clamp<uint32_t>(repeat, 1, MAX_SEND_REPEAT);
+  const uint64_t duration_us = airtime_us(code, repeat, gap_us);
+  if (duration_us > MAX_SEND_TIME_US) {
+    ESP_LOGW(TAG, "Refusing to send for %" PRIu32 " s (allowed: %" PRIu32 " s), nothing else would run meanwhile",
+             static_cast<uint32_t>(duration_us / 1000000), static_cast<uint32_t>(MAX_SEND_TIME_US / 1000000));
+    return false;
+  }
 
   // Another frequency is only used for this transmission, the radio goes back
   // to the configured one afterwards.
@@ -208,21 +230,27 @@ bool BL3361Component::send_raw(const std::vector<int32_t> &code, uint32_t repeat
   ESP_LOGD(TAG, "Sending %u pulses, %" PRIu32 " times, at %.3f MHz", (unsigned) code.size(), repeat,
            tx_plan.frequency_khz() / 1e3f);
 
+  PulseSchedule schedule(micros());
+  const auto send = [this, &schedule](bool level, uint32_t duration_us) {
+    this->data_pin_->digital_write(level);
+    wait_until(schedule.next(micros(), duration_us));
+  };
   for (uint32_t i = 0; i < repeat; i++) {
-    for (int32_t pulse : code) {
-      this->data_pin_->digital_write(pulse > 0);
-      delay_microseconds_safe(static_cast<uint32_t>(pulse > 0 ? pulse : -pulse));
-    }
-    this->data_pin_->digital_write(false);
-    if (gap_us != 0 && i + 1 < repeat)
-      delay_microseconds_safe(gap_us);
+    if (gap_us != 0 && i != 0)
+      send(false, gap_us);
+    for (const int32_t pulse : code)
+      send(pulse > 0, static_cast<uint32_t>(std::abs(pulse)));
     App.feed_wdt();
   }
   this->data_pin_->digital_write(false);
 
+  // Back to what the radio did before.
   this->mode_ = Mode::UNKNOWN;
-  if (this->wanted_rx_)
+  if (this->wanted_rx_) {
     this->enter_rx_();
+  } else {
+    this->stop();
+  }
   return true;
 }
 
@@ -299,13 +327,18 @@ bool BL3361Component::find_frequency(bool apply) {
 void BL3361Component::cancel() {
   if (this->task_ == Task::NONE)
     return;
-  this->task_ = Task::NONE;
-  this->sweep_.cancel();
+  this->end_task_();
   ESP_LOGI(TAG, "Cancelled");
   this->fire_learn_("cancelled", this->plan_.frequency_khz(), 0, {});
   this->mode_ = Mode::UNKNOWN;
   if (this->wanted_rx_)
     this->enter_rx_();
+}
+
+void BL3361Component::end_task_() {
+  this->task_ = Task::NONE;
+  this->sweep_.cancel();
+  this->collector_.reset();
 }
 
 bool BL3361Component::learn() {
@@ -351,7 +384,7 @@ void BL3361Component::finish_sweep_(uint32_t now) {
         this->frequency_changed_(true);
       }
       if (task == Task::LEARN_SWEEP) {
-        this->begin_capture_(now);
+        this->begin_capture_(now, LEARN_CAPTURE_TIMEOUT_MS);
         return;
       }
       break;
@@ -380,7 +413,27 @@ void BL3361Component::finish_sweep_(uint32_t now) {
     this->enter_rx_();
 }
 
-void BL3361Component::begin_capture_(uint32_t now) {
+bool BL3361Component::capture(uint32_t frequency_khz, uint32_t timeout_ms) {
+  if (this->task_ == Task::FIND || this->task_ == Task::LEARN_SWEEP) {
+    ESP_LOGW(TAG, "Busy with a frequency search, not capturing");
+    return false;
+  }
+  if (frequency_khz != 0 && frequency_khz != this->plan_.frequency_khz()) {
+    FrequencyPlan plan{};
+    if (!plan_frequency(frequency_khz, &plan)) {
+      ESP_LOGW(TAG, "%" PRIu32 " kHz is outside the supported bands, not capturing", frequency_khz);
+      return false;
+    }
+    this->plan_ = plan;
+    this->frequency_khz_ = frequency_khz;
+    this->frequency_changed_(false);
+  }
+  this->task_ = Task::NONE;
+  this->begin_capture_(millis(), timeout_ms);
+  return this->task_ == Task::LEARN_CAPTURE;
+}
+
+void BL3361Component::begin_capture_(uint32_t now, uint32_t timeout_ms) {
   this->wanted_rx_ = true;
   if (!this->enter_rx_()) {
     this->fire_learn_("failed", this->plan_.frequency_khz(), 0, {});
@@ -388,7 +441,8 @@ void BL3361Component::begin_capture_(uint32_t now) {
   }
   this->collector_.reset();
   this->task_ = Task::LEARN_CAPTURE;
-  this->capture_deadline_ms_ = now + LEARN_CAPTURE_TIMEOUT_MS;
+  this->capture_timeout_ms_ = timeout_ms;
+  this->capture_deadline_ms_ = now + timeout_ms;
   ESP_LOGI(TAG, "Now press the key briefly, a few times, on %.3f MHz", this->plan_.frequency_khz() / 1e3f);
   this->fire_learn_("capture", this->plan_.frequency_khz(), 0, {});
 }
@@ -397,15 +451,20 @@ void BL3361Component::handle_learn_frame_(const std::vector<int32_t> &frame) {
   // A held key repeats its code within one frame, so look at the pieces.
   if (!this->collector_.push_burst(frame))
     return;
-  this->task_ = Task::NONE;
-  ESP_LOGI(TAG, "Learned a code of %u pulses on %.3f MHz, seen %u times", (unsigned) this->collector_.code().size(),
-           this->plan_.frequency_khz() / 1e3f, (unsigned) this->collector_.repeats());
-  this->fire_learn_("learned", this->plan_.frequency_khz(), this->collector_.repeats(), this->collector_.code());
+  // The session is over before the listeners hear about it, one of them may
+  // start the next one. So they get a copy of the code.
+  const std::vector<int32_t> code = this->collector_.code();
+  const uint32_t repeats = this->collector_.repeats();
+  this->end_task_();
+  ESP_LOGI(TAG, "Learned a code of %u pulses on %.3f MHz, seen %" PRIu32 " times", (unsigned) code.size(),
+           this->plan_.frequency_khz() / 1e3f, repeats);
+  this->fire_learn_("learned", this->plan_.frequency_khz(), repeats, code);
 }
 
 void BL3361Component::fire_learn_(const char *phase, uint32_t frequency_khz, uint32_t repeats,
                                   const std::vector<int32_t> &code) {
   this->learn_trigger_.trigger(std::string(phase), frequency_khz / 1e3f, repeats, code);
+  this->learn_callbacks_.call(phase, frequency_khz, code);
 }
 
 bool BL3361Component::sweep_tune_(const FrequencyPlan &plan) {
@@ -562,7 +621,15 @@ bool BL3361Component::enter_rx_() {
   this->settle_gate_.close_for(millis(), this->settle_ms_);
   this->data_pin_->attach_interrupt(&BL3361Component::on_edge_, this, gpio::INTERRUPT_ANY_EDGE);
   this->mode_ = Mode::RX;
-  ESP_LOGI(TAG, "Listening on %.3f MHz", this->plan_.frequency_khz() / 1e3f);
+  // Every transmission ends here again. Only a new frequency is worth an INFO
+  // line, or a shade that is moved every day would fill the log.
+  const uint32_t listening_khz = this->plan_.frequency_khz();
+  if (listening_khz != this->announced_khz_) {
+    ESP_LOGI(TAG, "Listening on %.3f MHz", listening_khz / 1e3f);
+    this->announced_khz_ = listening_khz;
+  } else {
+    ESP_LOGD(TAG, "Listening on %.3f MHz again", listening_khz / 1e3f);
+  }
   return true;
 }
 
@@ -611,12 +678,25 @@ void BL3361Component::process_edges_() {
   if (this->framer_.has_pending() && elapsed_us(micros(), this->last_edge_us_) > this->idle_us_ &&
       this->framer_.flush())
     this->publish_frame_(this->framer_.frame());
+}
 
-  const uint32_t overflows = this->edges_.overflows();
-  if (overflows != this->reported_overflows_) {
-    ESP_LOGW(TAG, "Pulses were lost, the main loop is too slow for this signal (%" PRIu32 " so far)", overflows);
-    this->reported_overflows_ = overflows;
+/// Logs a reported transmission. Costs nothing when the log level leaves it out.
+static void log_transmission([[maybe_unused]] const std::vector<int32_t> &transmission) {
+#if ESPHOME_LOG_LEVEL >= ESPHOME_LOG_LEVEL_DEBUG
+  // Keep the log line within reason; the trigger always gets the whole code.
+  constexpr size_t MAX_LOGGED = 100;
+  std::string text;
+  char piece[16];
+  for (size_t i = 0; i < transmission.size() && i < MAX_LOGGED; i++) {
+    std::snprintf(piece, sizeof(piece), i == 0 ? "%+d" : ", %+d", (int) transmission[i]);
+    text += piece;
   }
+  if (transmission.size() > MAX_LOGGED)
+    text += ", ...";
+  // DEBUG, not INFO: on a busy band this line comes often, and with the
+  // default log level it would end up in Home Assistant every time.
+  ESP_LOGD(TAG, "Received %u pulses: [%s]", (unsigned) transmission.size(), text.c_str());
+#endif
 }
 
 void BL3361Component::publish_frame_(const std::vector<int32_t> &frame) {
@@ -628,43 +708,37 @@ void BL3361Component::publish_frame_(const std::vector<int32_t> &frame) {
   // One frame holds pieces of a signal, the filter hands out what is one
   // transmission each.
   for (const auto &transmission : this->receive_filter_.push(frame, millis())) {
-    if (this->log_frames_) {
-      // Keep the log line within reason; the trigger always gets the whole code.
-      constexpr size_t MAX_LOGGED = 100;
-      std::string text;
-      char piece[16];
-      for (size_t i = 0; i < transmission.size() && i < MAX_LOGGED; i++) {
-        std::snprintf(piece, sizeof(piece), i == 0 ? "%+d" : ", %+d", (int) transmission[i]);
-        text += piece;
-      }
-      if (transmission.size() > MAX_LOGGED)
-        text += ", ...";
-      // DEBUG, not INFO: on a busy band this line comes often, and with the
-      // default log level it would end up in Home Assistant every time.
-      ESP_LOGD(TAG, "Received %u pulses: [%s]", (unsigned) transmission.size(), text.c_str());
-    }
+    if (this->log_frames_)
+      log_transmission(transmission);
     this->receive_trigger_.trigger(transmission);
     this->receive_callbacks_.call(transmission);
   }
 }
 
-void BL3361Component::report_filtered_(uint32_t now) {
-  if (now - this->last_filter_report_ms_ < FILTER_REPORT_INTERVAL_MS)
+void BL3361Component::report_losses_(uint32_t now) {
+  if (now - this->last_loss_report_ms_ < LOSS_REPORT_INTERVAL_MS)
     return;
-  this->last_filter_report_ms_ = now;
+  this->last_loss_report_ms_ = now;
 
-  const uint32_t rate_limited = this->receive_filter_.rate_limited();
-  const uint32_t unconfirmed = this->receive_filter_.unconfirmed();
-  const uint32_t new_rate_limited = rate_limited - this->reported_rate_limited_;
-  const uint32_t new_unconfirmed = unconfirmed - this->reported_unconfirmed_;
-  this->reported_rate_limited_ = rate_limited;
-  this->reported_unconfirmed_ = unconfirmed;
+  // How much a counter grew since the last report.
+  const auto growth = [](uint32_t counter, uint32_t *reported) {
+    const uint32_t difference = counter - *reported;
+    *reported = counter;
+    return difference;
+  };
+  const uint32_t new_overflows = growth(this->edges_.overflows(), &this->reported_overflows_);
+  const uint32_t new_rate_limited = growth(this->receive_filter_.rate_limited(), &this->reported_rate_limited_);
+  const uint32_t new_unconfirmed = growth(this->receive_filter_.unconfirmed(), &this->reported_unconfirmed_);
 
+  if (new_overflows != 0) {
+    ESP_LOGW(TAG, "%" PRIu32 " pulses were lost in the last minute, the main loop was busy for too long",
+             new_overflows);
+  }
   if (new_rate_limited != 0) {
     ESP_LOGW(TAG,
              "%" PRIu32 " transmissions in the last minute were over the limit of %" PRIu32
              " per second and not reported. Something nearby sends a lot, or the receiver picks up noise.",
-             new_rate_limited, this->max_rate_);
+             new_rate_limited, this->receive_filter_.max_rate());
   }
   if (new_unconfirmed != 0)
     ESP_LOGD(TAG, "%" PRIu32 " pieces in the last minute were seen once only and taken as noise", new_unconfirmed);

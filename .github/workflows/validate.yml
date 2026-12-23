@@ -2,7 +2,7 @@ name: Validate
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main]
   pull_request:
   workflow_dispatch:
   # A new ESPHome release is tested within a week, even if nobody pushes.
@@ -17,6 +17,9 @@ env:
   # component, remote packages) must point at it, not at a moving branch.
   FIRMWARE_URL: ${{ github.server_url }}/${{ github.event.pull_request.head.repo.full_name || github.repository }}
   FIRMWARE_REF: ${{ github.event.pull_request.head.sha || github.sha }}
+  # For the host tests: any warning stops the build, and a read or write outside of
+  # a buffer, which could go unnoticed on the chip, stops the test.
+  TEST_FLAGS: -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all
 
 jobs:
   yamllint:
@@ -29,7 +32,7 @@ jobs:
       - run: pip install yamllint
       - run: yamllint --strict .
 
-  # The parts of the RF driver that do not need ESPHome run on the build machine.
+  # The RF driver: tuning, search, learning, the filter for noise and the sending.
   rf-unit-tests:
     runs-on: ubuntu-latest
     steps:
@@ -37,10 +40,27 @@ jobs:
       - name: Build and run
         working-directory: esphome-broadlink-rm4-remote-firmware/components/bl3361
         run: |
-          g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_bl3361 test/test_bl3361.cpp
+          g++ $TEST_FLAGS -I. -o /tmp/test_bl3361 test/test_bl3361.cpp
           /tmp/test_bl3361
-          g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_sweep test/test_sweep.cpp
+          g++ $TEST_FLAGS -I. -o /tmp/test_sweep test/test_sweep.cpp
           /tmp/test_sweep
+
+  # The Broadlink LAN protocol: its own tests, and a conversation with
+  # broadlink-async, the library of the Broadlink integration of Home Assistant.
+  broadlink-compat-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install broadlink-async==1.4.1
+      - name: Build and run
+        working-directory: esphome-broadlink-rm4-remote-firmware/components/broadlink_compat
+        run: |
+          g++ $TEST_FLAGS -I. -o /tmp/test_broadlink_compat test/test_broadlink_compat.cpp
+          /tmp/test_broadlink_compat
+          python test/test_with_library.py -v
 
   hts2-unit-tests:
     runs-on: ubuntu-latest
@@ -49,14 +69,19 @@ jobs:
       - name: Build and run
         working-directory: esphome-broadlink-rm4-remote-firmware/components/hts2
         run: |
-          g++ -std=c++20 -I. -Wall -Wextra -Werror -o /tmp/test_hts2 test/test_protocol.cpp
+          g++ $TEST_FLAGS -I. -o /tmp/test_hts2 test/test_protocol.cpp
           /tmp/test_hts2
 
   # The ESPHome releases to build with are not listed here but worked out from
-  # PyPI and from the min_version of the project, see esphome_matrix.py: the oldest
+  # PyPI and from the min_version of the project, see docs/releasing.md: the oldest
   # release a device supports, the newest patch of the last minor series and the
   # newest pre-release, so every new release is picked up without a change here.
+  #
+  # The actions for it are in a private repository, which a pull request from a fork
+  # cannot read. Such a pull request goes without this matrix; the host tests and the
+  # builds of the remote package below run for it as well.
   versions:
+    if: github.event.pull_request.head.repo.fork != true
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -85,7 +110,10 @@ jobs:
               {"name":"ci-rm4-pro-ir","config":".github/tests/ci-rm4-pro-ir.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"]},
               {"name":"ci-rm4-pro","config":".github/tests/ci-rm4-pro.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"]},
               {"name":"ci-rm4-pro-hts2","config":".github/tests/ci-rm4-pro-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
-              {"name":"ci-rm4-pro-ir-hts2","config":".github/tests/ci-rm4-pro-ir-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]}
+              {"name":"ci-rm4-pro-ir-hts2","config":".github/tests/ci-rm4-pro-ir-hts2.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"]},
+              {"name":"ci-rm4-mini-broadlink","config":".github/tests/ci-rm4-mini-broadlink.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml"],"ends_only":true},
+              {"name":"ci-rm4-pro-broadlink","config":".github/tests/ci-rm4-pro-broadlink.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml"],"ends_only":true},
+              {"name":"ci-rm4-pro-all","config":".github/tests/ci-rm4-pro-all.yaml","files":["esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml","esphome-broadlink-rm4-remote-firmware/features/rf.yaml","esphome-broadlink-rm4-remote-firmware/features/hts2.yaml"],"ends_only":true}
             ]
 
   esphome:
@@ -139,10 +167,9 @@ jobs:
           post-compile-check: .github/tests/check_receiver_fix.sh
 
   # Checks that every device file resolves when it is pulled in as a remote
-  # package at this very commit, which is how users include it. The RM4 Pro is
-  # compiled as well: that exercises
-  # the include paths and the component download the way they work outside of a
-  # clone.
+  # package at this very commit, which is how users include it. Those that load
+  # components are compiled as well: that exercises the include paths and the
+  # component download the way they work outside of a clone.
   remote-package:
     if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -153,6 +180,11 @@ jobs:
           - device: rm4-mini
             files: esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml
             compile: false
+          # The only feature of the RM4 mini that loads a component from GitHub.
+          - device: rm4-mini-broadlink
+            files: esphome-broadlink-rm4-remote-firmware/devices/rm4/mini.yaml
+            compile: true
+            broadlink: broadlink
           - device: rm4-pro
             files: esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
             compile: true
@@ -194,6 +226,7 @@ jobs:
               -e "s|__FILES__|${{ matrix.files }}|g" \
               -e "s|# __RF_LINE__|${{ matrix.rf && format('feature_rf: {0}', matrix.rf) || '' }}|g" \
               -e "s|# __HTS2_LINE__|${{ matrix.hts2 && format('feature_hts2: {0}', matrix.hts2) || '' }}|g" \
+              -e "s|# __BROADLINK_LINE__|${{ matrix.broadlink && format('feature_broadlink: {0}', matrix.broadlink) || '' }}|g" \
               .github/tests/ci-remote.yaml > .github/tests/ci-remote-rendered.yaml
       - name: Validate config
         run: bash .github/tests/run_logged.sh esphome config .github/tests/ci-remote-rendered.yaml

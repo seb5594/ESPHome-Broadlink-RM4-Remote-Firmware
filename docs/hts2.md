@@ -3,7 +3,9 @@
 The Broadlink HTS2 accessory exposes temperature and humidity through the RM4.
 This optional ESPHome feature uses the cable locally, without the Broadlink
 cloud or the native ESPHome I2C component. It does not modify the RF or IR
-features or the global `digitalRead` interrupt workaround.
+features or the global `digitalRead` interrupt workaround. With
+`feature_broadlink: broadlink` the [Broadlink integration](broadlink-integration.md)
+gets the two values as well.
 
 ## Compatibility and evidence
 
@@ -15,7 +17,7 @@ features or the global `digitalRead` interrupt workaround.
 | SHT30 / SHT3x-compatible sensors | Protocol implemented; no physical test yet |
 | RM4 Mini and RM4C | Not enabled |
 | Other RM4 Pro PCB revisions | Pin mapping and hardware behavior unverified; do not enable |
-| This refactored driver (v1.0.0 candidate) | Host protocol tests; target compilation and regression tests pending until recorded below |
+| This refactored driver | [Checked on an RM4 Pro V2.1.6 with an SHTC3 cable](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/9#issuecomment-7895871836) by Icaro0389, see the [checklist](#tests). Host protocol tests and firmware builds run in the CI |
 
 An RM4 Pro stock flash dump contains `dna_i2csoft_master_init`, `sht30` and
 humidity/temperature diagnostic messages. A Thumb initialization sequence at
@@ -55,8 +57,7 @@ API encryption, unchanged. The two standard ESPHome sensor entities are
 named **Temperature** (°C) and **Humidity** (%RH), with measurement state class
 and one decimal place in Home Assistant. OTA works as usual. The feature is
 opt-in; `feature_hts2: none` (the default) adds nothing. The configuration accepts both `feature_rf: none` and the BL3361 radio.
-Simultaneous IR/RF use and HTS2 measurements on this candidate still need
-hardware verification. Do not copy these pin assignments to an unverified board.
+Do not copy these pin assignments to an unverified board.
 
 For developers using a local component rather than the package:
 
@@ -149,21 +150,26 @@ synthetic valid measurement frames, corrupt CRCs, unknown IDs and boundary
 conversion values. These tests do not emulate the GPIO bus or prove target
 compatibility. The ESPHome CI build is separate.
 
-Hardware acceptance checklist for the refactored version:
+Hardware acceptance checklist for the refactored version. What is ticked was
+reported for commit `91f62db` in
+[#9](https://github.com/seb5594/ESPHome-Broadlink-RM4-Remote-Firmware/pull/9#issuecomment-7895871836):
 
-- [ ] Compile with ESPHome 2026.11.3 / LibreTiny 1.14.0 on RTL8720CF.
-- [ ] OTA, boot and reconnect to Home Assistant.
+- [x] Compile with ESPHome 2026.11.3 / LibreTiny 1.14.0 on RTL8720CF.
+- [x] OTA, boot and reconnect to Home Assistant.
 - [ ] One detection message for SHTC3 (`0x0887`) after reboot.
-- [ ] At least 10 consecutive valid temperature/humidity updates.
+- [x] At least 10 consecutive valid temperature/humidity updates.
 - [ ] No repeated identification messages in normal operation.
-- [ ] Boot with an ordinary power cable (HTS2 absent), observe bounded retries
+- [x] Boot with an ordinary power cable (HTS2 absent), observe bounded retries
   and no false measurements; power down before reconnecting HTS2.
-- [ ] Reconnect HTS2 and verify automatic detection at boot.
+- [x] Reconnect HTS2 and verify automatic detection at boot.
 - [ ] Test live fault/recovery with a safe test fixture, if available; otherwise
   explicitly leave that part unverified (do not hot-unplug the power cable).
-- [ ] Check RF transmit (all six existing commands), RF reception, IR reception
-  and IR transmission with HTS2 enabled; verify Wi-Fi/API stability.
-- [ ] Report actual flash/RAM footprint and any timing or coexistence issues.
+- [x] Check RF transmit, RF reception and IR transmission with HTS2 enabled.
+- [ ] Check IR reception with HTS2 enabled; verify Wi-Fi/API stability. The report
+  saw `Buffer overflow` with and without HTS2, which is fixed since 2.0.0
+  ([why](configuration.md#the-clock-fix)) and waits for a new test.
+- [x] Report actual flash/RAM footprint: 586,829 bytes of flash (57.8 %) and
+  14,185 bytes of static RAM (5.4 %) with the radio and HTS2.
 
 ## References
 

@@ -19,6 +19,9 @@ substitutions:
   # Optional HTS2 cable (experimental, RM4_PRO V2.1.6). See docs/hts2.md.
   # feature_hts2: hts2
   # hts2_update_interval: 60s
+  # Also answer the Broadlink integration of Home Assistant like a stock RM4,
+  # see docs/broadlink-integration.md.
+  # feature_broadlink: broadlink
   # Only if the router shows 00:e0:4c:b7:23:00 for the device: its real MAC
   # address from the label or the Broadlink app, twelve hex digits.
   # mac_address: "aabbccddeeff"

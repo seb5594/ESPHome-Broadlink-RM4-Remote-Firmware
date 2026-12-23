@@ -54,6 +54,14 @@ constexpr uint32_t BAND_LOW_LAST_KHZ = 339999;
 constexpr uint32_t BAND_HIGH_FIRST_KHZ = 430000;
 constexpr uint32_t BAND_HIGH_LAST_KHZ = 439999;
 
+/// Hertz to kilohertz, rounded to the nearest one. A frequency that went through
+/// a float on its way here, like the MHz of an API action, arrives a few hertz
+/// off: 434.3 MHz comes as 434299987 Hz. Cutting that down to 434299 kHz would
+/// tune the module one channel too low, to 434.2 MHz.
+constexpr uint32_t khz_from_hz(uint32_t frequency_hz) {
+  return frequency_hz / 1000u + (frequency_hz % 1000u >= 500u ? 1u : 0u);
+}
+
 constexpr size_t CONFIG_BLOB_SIZE = 204;
 
 namespace radio_tables {

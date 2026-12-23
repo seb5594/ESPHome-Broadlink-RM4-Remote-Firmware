@@ -18,11 +18,15 @@ esphome-broadlink-rm4-remote-firmware/
   devices/rm4/pro.yaml
   features/ir.yaml            a feature: one function, with the YAML it needs
   features/rf.yaml
+  features/hts2.yaml
+  features/broadlink.yaml
   features/controls.yaml
   features/none.yaml          stands in for a feature that is switched off
   common/base.yaml            what every device has: API, OTA, hotspot
   common/rtl8720c.yaml        what every device with this chip has
-  components/bl3361/          code that ESPHome does not bring (the radio)
+  components/bl3361/          code that ESPHome does not bring: the radio,
+  components/hts2/            the HTS2 cable,
+  components/broadlink_compat/  the Broadlink protocol
 ```
 
 A **model file** is the only place that knows about one piece of hardware. It
@@ -40,6 +44,8 @@ Every feature file names the substitutions it expects in its first lines.
 | `ir.yaml` | `pin_ir_tx`, `pin_ir_rx` | `ir_receiver_idle` is optional (25 ms). |
 | `controls.yaml` | `pin_status_led`, `pin_button` | LED and button are active low. |
 | `rf.yaml` | `pin_rf_data`, `name` | Needs the BL3361 module; the UART to it is fixed. |
+| `hts2.yaml` | `pin_hts2_sda`, `pin_hts2_scl` | Only for a board whose pins are confirmed with the cable. |
+| `broadlink.yaml` | `friendly_name` | No pins. It finds the infrared part, the radio and the HTS2 cable by itself. |
 
 A pin that a feature needs and the model leaves out shows up as a warning that
 `${pin_ir_tx}` could not be resolved because `pin_ir_tx` is undefined, followed by
@@ -62,7 +68,7 @@ the failed validation; the message names the pin and the feature file.
    for the users, with the path of the new model file.
 6. **Add it to the CI**: a config `.github/tests/ci-<model>.yaml` like
    [`ci-rm4-mini.yaml`](../.github/tests/ci-rm4-mini.yaml), and a line for it in
-   the `esphome` matrix and in the `remote-package` matrix of
+   the `configurations` of the `versions` job and in the `remote-package` matrix of
    [`validate.yml`](../.github/workflows/validate.yml). Then a page in
    `docs/devices/` and a row in the table of the [README](../README.md).
 
@@ -95,5 +101,6 @@ version of the radio, live in the feature file, so leaving it out leaves them ou
 - **Another chip** gets its own file next to
   [`common/rtl8720c.yaml`](../esphome-broadlink-rm4-remote-firmware/common/rtl8720c.yaml)
   with the board, the framework and the logger settings (and the files it
-  includes, as `irq_read.c` of the RTL8720C); the model includes that instead. The features stay as they are as long as ESPHome offers the same
+  includes, as `irq_read.c` and `micros.c` of the RTL8720C); the model includes
+  that instead. The features stay as they are as long as ESPHome offers the same
   platforms on that chip.

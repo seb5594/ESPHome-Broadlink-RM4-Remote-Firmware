@@ -12,9 +12,11 @@
 #include <string>
 #include <vector>
 
+#include "code_text.h"
 #include "edge_ring.h"
 #include "protocol.h"
 #include "pulse_framer.h"
+#include "pulse_schedule.h"
 #include "radio_config.h"
 
 using namespace esphome::bl3361;
@@ -270,8 +272,73 @@ static void test_format_bytes() {
   CHECK(format_bytes(bytes, 0).empty());
 }
 
+// The MHz of an API action are a float, rf.yaml multiplies them into hertz. A
+// float lands a few hertz below many frequencies, and cutting that down to kHz
+// tuned 434.3 MHz to the channel of 434.2 MHz.
+static void test_khz_from_hz() {
+  CHECK(khz_from_hz(0) == 0);
+  CHECK(khz_from_hz(433920000) == 433920);
+  CHECK(khz_from_hz(434299987) == 434300);
+  CHECK(khz_from_hz(434300499) == 434300);
+  CHECK(khz_from_hz(434300500) == 434301);
+  CHECK(khz_from_hz(UINT32_MAX) == 4294967);
+
+  const float requested_mhz[] = {315.0f, 315.03f, 433.05f, 433.87f, 433.92f, 434.3f, 436.1f};
+  const uint32_t expected_khz[] = {315000, 315030, 433050, 433870, 433920, 434300, 436100};
+  for (size_t i = 0; i < sizeof(expected_khz) / sizeof(expected_khz[0]); i++) {
+    const auto hz = static_cast<uint32_t>(requested_mhz[i] * 1e6);  // what the action lambda does
+    FrequencyPlan plan{};
+    CHECK(plan_frequency(khz_from_hz(hz), &plan));
+    CHECK(plan.frequency_khz() == expected_khz[i]);
+  }
+}
+
+static void test_format_code() {
+  CHECK(format_code({}).empty());
+  CHECK(format_code({300}) == "300");
+  CHECK(format_code({300, -300, 600, -9000}) == "300,-300,600,-9000");
+  CHECK(format_code({INT32_MIN, INT32_MAX}) == "-2147483648,2147483647");
+}
+
+static void test_pulse_schedule() {
+  // Every edge comes 4 us late: the pin has to be switched and the clock to be
+  // read. A thousand pulses later the code is still only those 4 us behind.
+  uint32_t now = 5000;
+  PulseSchedule schedule(now);
+  for (int i = 0; i < 1000; i++)
+    now = schedule.next(now, 300) + 4;
+  CHECK(now == 5000 + 1000 * 300 + 4);
+
+  // The counter wraps in the middle of a code.
+  PulseSchedule wrapping(0xFFFFFF00u);
+  CHECK(wrapping.next(0xFFFFFF00u, 0x200) == 0x100);
+  CHECK(wrapping.next(0x102, 0x200) == 0x300);
+
+  // Something kept the processor for 700 us. The next pulse keeps its length
+  // instead of being cut short to catch up.
+  PulseSchedule interrupted(0);
+  CHECK(interrupted.next(0, 300) == 300);
+  CHECK(interrupted.next(1000, 300) == 1300);
+  CHECK(interrupted.next(1302, 300) == 1600);
+}
+
+static void test_airtime() {
+  const std::vector<int32_t> code = {300, -300, 600, -9000};
+  CHECK(airtime_us(code, 1, 10000) == 10200);
+  CHECK(airtime_us(code, 3, 10000) == 3 * 10200 + 2 * 10000);
+  CHECK(airtime_us(code, 0, 10000) == 0);
+  CHECK(airtime_us(std::vector<int32_t>{}, 5, 0) == 0);
+  // Far more than 32 bits can hold.
+  const std::vector<int32_t> absurd(2048, INT32_MIN);
+  CHECK(airtime_us(absurd, 30, 0) == 2048ull * 30 * 2147483648ull);
+}
+
 int main() {
   test_frames();
+  test_khz_from_hz();
+  test_format_code();
+  test_pulse_schedule();
+  test_airtime();
   test_format_bytes();
   test_decoder();
   test_decoder_accepts_cut_replies();

@@ -1,0 +1,24 @@
+# The RM4 Pro that also answers the Broadlink integration of Home Assistant
+# (feature_broadlink), with the radio, so it answers as an RM4 Pro. The component is
+# fetched from GitHub like a user's config would do it; CI passes the commit
+# under test as `firmware_ref`. Not meant for flashing.
+
+substitutions:
+  name: ci-broadlink-rm4-pro-lan
+  friendly_name: CI Broadlink RM4 Pro (Broadlink integration)
+  feature_broadlink: broadlink
+
+packages:
+  broadlink_rm4_pro: !include ../../esphome-broadlink-rm4-remote-firmware/devices/rm4/pro.yaml
+
+wifi:
+  ssid: ci-network
+  password: ci-password
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - id: !extend ota_esphome
+    encryption:

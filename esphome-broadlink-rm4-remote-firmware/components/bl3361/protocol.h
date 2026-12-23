@@ -2,7 +2,8 @@
 
 // Wire protocol between the Wi-Fi chip (RTL8720CF) and the BL3361 RF module of
 // the Broadlink RM4 Pro. EXPERIMENTAL: reconstructed from a flash dump of the
-// stock firmware, never confirmed against a live device by this project yet.
+// stock firmware. Owners of an RM4 Pro receive and send with it (issue #10), but
+// not every command has been checked on a device.
 //
 // How it was found
 // ----------------

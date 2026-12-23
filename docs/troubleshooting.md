@@ -20,6 +20,15 @@ Make sure your config still pulls in the whole package, the
 `logger` and uncomment `dump: raw`, and watch the log while pressing buttons
 from about one metre away. If it stays silent, open an issue with the log.
 
+**The log is full of `Buffer overflow`, Home Assistant gets codes nobody sent**
+Update to 2.0.0 or newer. Up to 1.6.0 a received infrared code could set this
+off, air conditioner remotes most easily: the clock of the receiver stepped back
+by a millisecond in the middle of the code, and the receiver then reported its
+whole buffer again and again until the next signal arrived. That is enough to
+keep Home Assistant busy. The details are in [The clock fix](configuration.md#the-clock-fix).
+A single `Buffer overflow` is something else: a code that is longer than the
+buffer, or two remotes at the same time.
+
 **Air conditioner codes arrive in pieces**
 Raise `ir_receiver_idle` to `80ms`.
 
@@ -99,6 +108,19 @@ minute if the limit had to drop anything. Then check these in Home Assistant:
   ```
 
 - If you do not use the radio at all, build with `feature_rf: none`.
+
+**`... pulses were lost in the last minute, the main loop was busy for too long` (RM4 Pro)**
+The radio puts its pulses into a buffer for about 1000 of them, and the main loop
+has to empty it before the noise of the receiver has filled it, which takes a
+fraction of a second. Once in a while a loss is harmless, for example during an
+update over the air. If the line shows up every minute, something in your config
+holds the loop up; ESPHome names it in the log with
+`... took a long time for an operation`.
+
+**`Refusing to send for ... s` (RM4 Pro)**
+A single call sends for 20 s at most, repeats and pauses included, because the
+device does nothing else meanwhile. Lower `repeat`, or split the code into
+several calls.
 
 **`rf_learn` or `rf_find_frequency` finds no transmitter**
 Hold the key of the remote about 10 cm from the device for the whole sweep,
